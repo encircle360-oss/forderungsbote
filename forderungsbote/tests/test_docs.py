@@ -19,6 +19,7 @@ GERMAN_NAMES = {
 	"interfaces.md": "schnittstellen.md",
 	"disclaimer.md": "haftungsausschluss.md",
 	"sepa.md": "sepa-lastschrift.md",
+	"reference-rates.md": "referenzzinssatz.md",
 }
 # The pages outside docs/ that have a German mirror next to them.
 ROOT_PAGES = {ROOT / "README.md": ROOT / "README.de.md", ROOT / "CHANGELOG.md": ROOT / "CHANGELOG.de.md"}

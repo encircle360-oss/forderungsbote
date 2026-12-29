@@ -68,6 +68,11 @@ testpaths = [
     "forderungsbote/tests/test_fields.py",
     "forderungsbote/tests/test_findings.py",
     "forderungsbote/tests/test_interfaces.py",
+    "forderungsbote/tests/test_rates.py",
+    "forderungsbote/tests/test_bundesbank.py",
+    "forderungsbote/tests/test_interest.py",
+    "forderungsbote/tests/test_claim.py",
+    "forderungsbote/tests/test_germany.py",
 ]
 addopts = "--strict-markers"
 
@@ -78,8 +83,15 @@ source = [
     "forderungsbote.sepa",
     "forderungsbote.fields",
     "forderungsbote.findings",
+    "forderungsbote.rates",
+    "forderungsbote.interest",
+    "forderungsbote.claim",
+    "forderungsbote.presets",
 ]
 branch = true
+# The HTTP fetch of a provider needs requests, which Frappe installs; the tests of the site cover it
+# (test_reference_rates.py).
+omit = ["forderungsbote/rates/http.py"]
 
 [tool.coverage.report]
 fail_under = 100
