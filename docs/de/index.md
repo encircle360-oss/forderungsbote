@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 c0a2da8beea747d67dffb94743a684d45efa62ea1b70789d58f1534c4b066c0f -->
+<!-- translated from docs/en/index.md sha256 1047b3d6afe77a75cb950e198632572052312e085a5b3cc3b02bf385931261f2 -->
 # Dokumentation von Forderungsbote
 
 [English](../en/index.md)
@@ -9,6 +9,7 @@ Forderungsbote ist eine Frappe-App für ERPNext 16, die die Forderung nach der R
 
 - [Schnittstellen](schnittstellen.md): worauf sich andere Apps verlassen dürfen: die DocTypes und Felder, die der App gehören, die Funktionen, die sie aufrufen dürfen, die Hooks, die sie erklären dürfen, und die Dokumentereignisse, an denen die App teilnimmt, mit dem Stand jedes Teils.
 - [Entwicklung](development.md): wie Tests und Linter laufen, wie die Übersetzungen und der deutsche Spiegel der Dokumentation Schritt halten und wie eine Änderung auf `main` kommt.
+- [Haftungsausschluss](haftungsausschluss.md): ohne Gewähr, keine Rechts- oder Steuerberatung, Verantwortung für jede Forderung und der Stand des Projekts.
 
 ## Stand
 
