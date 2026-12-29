@@ -1,0 +1,27 @@
+name: Propose a feature
+description: A function for mandates, reference rates or dunning is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What could the solution look like? Which documentation of Frappe or ERPNext describes the behaviour it relies on?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - SEPA mandates and direct debit
+        - Reference interest rates and default interest
+        - Dunning levels
+        - User interface and translations
+        - Documentation
+        - Security
+        - Other

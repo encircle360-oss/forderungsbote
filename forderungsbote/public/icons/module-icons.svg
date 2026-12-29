@@ -1,0 +1,13 @@
+<!-- The icon of the module on the rail of the desk and in the header of its sidebar: an invoice with a clock beside
+     it, the claim whose time is running. The classes soft-icon, soft-body and soft-accent are Frappe's: they draw the
+     icon in the tones of the surface that holds it, like the module icons of ERPNext beside it. -->
+
+<svg id="forderungsbote-module-symbols" aria-hidden="true" style="display: none;" class="icon" xmlns="http://www.w3.org/2000/svg">
+	<symbol id="icon-forderungsbote-soft" viewBox="0 0 24 24" class="soft-icon">
+		<path d="M4 3h9l3 3v6.5" class="soft-body"/>
+		<circle cx="16.5" cy="16.5" r="4.5" class="soft-accent"/>
+		<path d="M4 3h9l3 3v5M4 3v18h7M7 8h6M7 12h4M7 16h2"/>
+		<circle cx="16.5" cy="16.5" r="4.5"/>
+		<path d="M16.5 14v2.5l1.5 1.5"/>
+	</symbol>
+</svg>

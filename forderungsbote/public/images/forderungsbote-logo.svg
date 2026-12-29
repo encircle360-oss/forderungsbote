@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="Forderungsbote">
+	<rect width="40" height="40" rx="9" fill="#7a3b12"/>
+	<g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M9 7h13l5 5v6M9 7v26h10M13 15h9M13 20h6M13 25h3"/>
+		<circle cx="27" cy="27" r="6.5" fill="#f2b27a"/>
+		<path d="M27 23.5v3.5l2 2"/>
+	</g>
+</svg>
