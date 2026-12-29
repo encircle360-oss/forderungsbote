@@ -9,3 +9,4 @@ All notable changes to Forderungsbote are recorded in this file. The format foll
 ### Added
 
 - The app for Frappe 16 and ERPNext 16 with its module, workspace, sidebar, rail entry and the block "About Forderungsbote", which ends with the installed version and the copyright.
+- The page [Interfaces](docs/en/schnittstellen.md) lists what other apps may rely on: the DocTypes and fields of SEPA direct debit, of the reference interest rate and of dunning by level, the functions under `forderungsbote.api`, the hooks other apps declare and the document events; each part names whether it is merged yet.
