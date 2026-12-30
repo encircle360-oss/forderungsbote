@@ -1635,6 +1635,47 @@ class LetterWordingTest(data.SiteTestCase):
 					self.assertNotIn(named["interest"], nothing)
 
 
+class LetterLanguageTest(data.SiteTestCase):
+	"""A Dunning's letter follows one language: the customer's print language as ERPNext copies it to the invoice in
+	the form, else the invoice's, else the default letter text of the level."""
+
+	def test_the_customer_language_decides_and_every_part_follows_it(self):
+		dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		reminder = frappe.db.get_value("Dunning Type", {"company": data.COMPANY, "dunning_level": 1}, "name")
+		frappe.db.set_value("Customer", data.CUSTOMER, "language", "en")
+		dunning = by_hand(overdue(due=-40, language="de").name, reminder)
+		self.assertEqual((dunning.language, dunning.letter_title), ("en", "Payment Reminder"))
+		self.assertIn("Dear Sir or Madam", dunning.body_text)
+		self.assertIn("Kind regards", dunning.closing_text)
+		frappe.db.set_value("Customer", data.CUSTOMER, "language", "fr")
+		other = by_hand(overdue(due=-40, language="fr").name, reminder)
+		self.assertEqual((other.language, other.letter_title), ("de", "Zahlungserinnerung"))
+		self.assertIn("Sehr geehrte Damen und Herren", other.body_text)
+
+
+class WaiverLetterTest(data.SiteTestCase):
+	def test_a_waiver_renders_the_letter_again_so_that_it_claims_nothing(self):
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie" + germany.CHARGES_DE + ".</p>",
+					}
+				]
+			}
+		).save()
+		dunning = by_hand(overdue(due=-60, language="de").name, name)
+		self.assertIn("Zinsen und Kosten", dunning.body_text)
+		dunning.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		dunning.save()
+		self.assertNotIn("Zinsen", dunning.body_text)
+		self.assertNotIn("Kosten", dunning.body_text)
+
+
 class PrintFormatTest(data.SiteTestCase):
 	def test_a_company_with_levels_whose_letters_would_print_the_internal_name_is_a_finding(self):
 		level("Muster-Erinnerung", 1)
@@ -1771,7 +1812,8 @@ class TakeOverTest(IntegrationTestCase):
 			1, "Erste Erinnerung", 10, "Bitte zahlen Sie bis {deadline}. {{ frappe.session.user }} {% if 1 %}"
 		)
 		self.row(2, "Mahnung", 20, "")
-		self.row(4)
+		self.row(4, "Allerletzte Mahnung")
+		frappe.db.set_single_value("System Settings", "language", "de")
 		self.assertEqual(
 			dunning_levels.german_level_titles(data.COMPANY)[-2:],
 			["Mahnstufe 4", "Mahnstufe 4 (Verbraucher)"],
@@ -1785,9 +1827,13 @@ class TakeOverTest(IntegrationTestCase):
 		self.assertEqual(first.payment_days, 10)
 		self.assertEqual(
 			sorted((row.language, row.letter_title) for row in first.dunning_letter_text),
-			[("de", "Erste Erinnerung"), ("en", "Erste Erinnerung")],
+			[("de", "Erste Erinnerung"), ("en", "Payment Reminder")],
 		)
-		self.assertTrue(all("Bitte zahlen Sie bis" in row.body_text for row in first.dunning_letter_text))
+		texts = {row.language: row.body_text for row in first.dunning_letter_text}
+		self.assertIn("Bitte zahlen Sie bis", texts["de"])
+		self.assertNotIn("Bitte zahlen Sie bis", texts["en"])
+		notes = " ".join(str(message) for message in frappe.get_message_log())
+		self.assertIn("Erste Erinnerung", notes)
 		for row in first.dunning_letter_text:
 			rest = row.body_text.split("</p>", 1)[1]
 			self.assertTrue(rest.startswith(germany.EMPTY_LINE + "<p>"), row.body_text)
@@ -1818,7 +1864,7 @@ class TakeOverTest(IntegrationTestCase):
 				(row.language, row.letter_title)
 				for row in frappe.get_doc("Dunning Type", final[0].name).dunning_letter_text
 			),
-			[("de", "Letzte Mahnung"), ("en", "Final Reminder")],
+			[("de", "Allerletzte Mahnung"), ("en", "Final Reminder")],
 		)
 		self.assertEqual(self.gaps(), [(data.COMPANY, 2, "days to pay")])
 
