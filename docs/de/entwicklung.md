@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 a528368a338ebfe26787df1603204ab0a25de6a4f26131c77125ffd6a628e04a -->
+<!-- translated from docs/en/development.md sha256 cf9df9ffedf452cb4d3257062e74e7bc1afe114dc2fb4354cb13417ee2fadab0 -->
 # Entwicklung
 
 [English](../en/development.md)

@@ -1,7 +1,7 @@
-<!-- translated from docs/en/haftungsausschluss.md sha256 f4956e6e5a33c452be96ec45bd956190722f61e9d894045a4de6ef97d1bbd405 -->
+<!-- translated from docs/en/disclaimer.md sha256 f4956e6e5a33c452be96ec45bd956190722f61e9d894045a4de6ef97d1bbd405 -->
 # Haftungsausschluss
 
-[English](../en/haftungsausschluss.md)
+[English](../en/disclaimer.md)
 
 Forderungsbote ist freie Software der encircle360 GmbH und aller Mitwirkenden unter der [GNU Affero General Public License v3.0 oder später](../../LICENSE). Diese Seite fasst zusammen, was das für die Nutzung bedeutet. Maßgeblich ist der Text der Lizenz.
 

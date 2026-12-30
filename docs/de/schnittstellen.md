@@ -1,7 +1,7 @@
-<!-- translated from docs/en/schnittstellen.md sha256 c0a15c97608f9b71f505599805107b6f940d9a36c1cac40c58a711247ec4fef1 -->
+<!-- translated from docs/en/interfaces.md sha256 51a416749126a347f0f650a508dce153606d29d5b8cc085f7d17c0e65ed2250b -->
 # Schnittstellen
 
-[English](../en/schnittstellen.md)
+[English](../en/interfaces.md)
 
 Diese Seite nennt alles, worauf sich andere Apps verlassen dürfen: die DocTypes und Felder, die Forderungsbote gehören, die Funktionen, die sie aufrufen dürfen, die Hooks, die sie erklären dürfen, und die Dokumentereignisse, an denen Forderungsbote teilnimmt. Was hier nicht steht, ist intern und kann sich ohne Ankündigung ändern. Jeder Pull Request, der einen Eintrag ändert, ändert diese Seite mit.
 
@@ -11,7 +11,7 @@ Forderungsbote importiert keine andere App ihrer Familie und nicht eu_einvoice. 
 
 | Teil | Stand |
 |---|---|
-| [SEPA-Lastschrift](#sepa-lastschrift) | noch nicht gemergt: entsteht im Pull Request „SEPA-Mandate und Lastschrift“ |
+| [SEPA-Lastschrift](#sepa-lastschrift) | gebaut |
 | [Referenzzinssatz und Verzugszinsen](#referenzzinssatz-und-verzugszinsen) | noch nicht gemergt: entsteht im Pull Request „Referenzzinssatz“ |
 | [Mahnen nach Stufen](#mahnen-nach-stufen) | noch nicht gemergt: entsteht im Pull Request „Mahnen nach Stufen“ |
 
@@ -20,14 +20,14 @@ Ein Teil mit „noch nicht gemergt“ ist der vereinbarte Vertrag; seine Namen �
 ## Vereinbarungen
 
 - Geld geht als `decimal.Decimal` über die Schnittstelle, Sätze als `Decimal` in Prozent pro Jahr (`1.27` sind 1,27 %), Daten als `datetime.date`.
-- Eine Funktion unter `forderungsbote.api` prüft keine eigenen Rechte, es sei denn, ihr Eintrag sagt es; sie läuft mit den Rechten der Sitzung des Aufrufers, wie jeder andere Servercode des Aufrufers.
+- Eine Funktion unter `forderungsbote.api` läuft mit den Rechten der Sitzung des Aufrufers und prüft die Rechte, die ihr Eintrag nennt; ohne sie wirft sie `frappe.PermissionError`.
 - Eine Funktion, die nicht antworten kann, gibt `None` oder eine leere Liste zurück, wie ihr Eintrag sagt; sie wirft für einen fehlenden Datensatz keinen Fehler.
 
 ## SEPA-Lastschrift
 
 ### Daten
 
-- **DocType `SEPA Mandate`** (Modul Forderungsbote, benannt `MDT-#####`): `company` (Link Company), `customer` (Link Customer), `mandate_reference` (Data, höchstens 35 Zeichen, je Unternehmen eindeutig ohne Rücksicht auf Groß- und Kleinschreibung), `scheme` (Select: `SEPA Core Direct Debit` oder `SEPA B2B Direct Debit`), `sequence_type` (Select: `Recurring` oder `One-Off`), `date_of_signature` (Date), `bank_account` (Link auf ein Bankkonto des Kunden), `iban` (aus dem Bankkonto übernommen, nur lesbar), `is_default` (Check, höchstens ein aktiver Standard je Unternehmen und Kunde), `disabled` (Check).
+- **DocType `SEPA Mandate`** (Modul Forderungsbote, benannt `MDT-#####`): `company` (Link Company), `customer` (Link Customer), `mandate_reference` (Data, höchstens 35 Zeichen, je Unternehmen eindeutig ohne Rücksicht auf Groß- und Kleinschreibung), `scheme` (Select: `SEPA Core Direct Debit` oder `SEPA B2B Direct Debit`), `sequence_type` (Select: `Recurring` oder `One-Off`), `date_of_signature` (Date), `bank_account` (Link auf ein Bankkonto des Kunden mit IBAN, Pflicht, damit die E-Rechnung immer das belastete Konto enthält), `iban` (aus dem Bankkonto übernommen, nur lesbar), `is_default` (Check, höchstens ein aktiver Standard je Unternehmen und Kunde), `disabled` (Check).
 - **Custom Field `Sales Invoice.sepa_mandate`** (Link SEPA Mandate): das Mandat, unter dem die Rechnung eingezogen wird.
 - **Custom Field `Company.sepa_creditor_identifier`** (Data): die Gläubiger-Identifikationsnummer des Unternehmens, ohne Leerzeichen in Großbuchstaben gespeichert, ihre Prüfziffern geprüft (EPC262).
 - **Custom Field `Mode of Payment.sepa_direct_debit`** (Check): die Zahlungsart wird per SEPA-Lastschrift eingezogen. Das ist die eine Angabe, die jede App liest; keine App führt dafür eine eigene Einstellung.
@@ -36,15 +36,26 @@ Ein Teil mit „noch nicht gemergt“ ist der vereinbarte Vertrag; seine Namen �
 
 | Funktion | Ergebnis |
 |---|---|
-| `forderungsbote.api.is_sepa_direct_debit(mode_of_payment: str \| None) -> bool` | Ob die Zahlungsart per SEPA-Lastschrift eingezogen wird. `False` für `None` oder einen unbekannten Namen. |
-| `forderungsbote.api.sepa_direct_debit_modes() -> list[str]` | Die Namen aller Zahlungsarten, die per SEPA-Lastschrift eingezogen werden, sortiert. |
-| `forderungsbote.api.creditor_identifier(company: str) -> str \| None` | Die Gläubiger-Identifikationsnummer des Unternehmens oder `None`, wo es keine hat. |
-| `forderungsbote.api.sepa_mandate(name: str \| None) -> dict \| None` | Das Mandat, wie es jetzt lautet, auch wenn es deaktiviert ist: `name`, `company`, `customer`, `mandate_reference`, `scheme`, `scheme_code` (`CORE` oder `B2B`, der Code einer Einzugsdatei), `sequence_type`, `sequence_code` (`RCUR` oder `OOFF`), `date_of_signature`, `bank_account`, `iban` (des Bankkontos jetzt, ohne Leerzeichen), `is_default`, `disabled`. `None` für `None` oder einen unbekannten Namen. |
+| `forderungsbote.api.is_sepa_direct_debit(mode_of_payment: str \| None) -> bool` | Ob die Zahlungsart per SEPA-Lastschrift eingezogen wird. `False` für `None` oder einen unbekannten Namen. Braucht kein Recht: Sie antwortet ja oder nein zu einer Angabe und gibt keinen Datensatz preis, sodass Apps sie beim Versenden oder Drucken als Benutzer ohne Rechte auf die Zahlungsart aufrufen. |
+| `forderungsbote.api.sepa_direct_debit_modes() -> list[str]` | Die Namen aller Zahlungsarten, die per SEPA-Lastschrift eingezogen werden, sortiert. Braucht kein Recht: nur Namen. |
+| `forderungsbote.api.creditor_identifier(company: str) -> str \| None` | Die Gläubiger-Identifikationsnummer des Unternehmens oder `None`, wo es keine hat. Braucht Leserecht auf das Unternehmen. |
+| `forderungsbote.api.sepa_mandate(name: str \| None) -> dict \| None` | Das Mandat, wie es jetzt lautet, auch wenn es deaktiviert ist: `name`, `company`, `customer`, `mandate_reference`, `scheme`, `scheme_code` (`CORE` oder `B2B`, der Code einer Einzugsdatei), `sequence_type`, `sequence_code` (`RCUR` oder `OOFF`), `date_of_signature`, `bank_account`, `iban` (des Bankkontos jetzt, ohne Leerzeichen), `is_default`, `disabled`. `None` für `None` oder einen unbekannten Namen. Braucht Leserecht auf das Mandat. |
 
 ### Dokumentereignisse
 
 - `Sales Invoice` `validate`: Wird ein Entwurf gespeichert oder gebucht und nutzt eine Zeile seines Zahlungsplans mit Betrag eine Zahlungsart, die per SEPA-Lastschrift eingezogen wird, erhält eine Rechnung ohne Mandat das einzige aktive Mandat ihres Unternehmens und Kunden oder den Standard unter mehreren; ein Mandat, das die Rechnung nennt, muss aktiv sein und zu ihrem Unternehmen und Kunden gehören, sonst wird das Speichern abgelehnt. Stornieren und die nach dem Buchen erlaubten Felder lassen das Mandat unberührt.
-- `Sales Invoice` `after_einvoice_generation` (von eu_einvoice mit dem gebauten Dokument ausgelöst): Wird jede Zeile des Zahlungsplans mit Betrag per SEPA-Lastschrift eingezogen, hat das Unternehmen eine gültige Gläubiger-Identifikationsnummer und nennt die Rechnung ein Mandat, erhält die E-Rechnung den Zahlungsmittelcode 59 (UNTDID 4461), die Gläubiger-Identifikationsnummer (BT-90), die Mandatsreferenz in jeder Zahlungsbedingung (BT-89) und die belastete IBAN des Mandats (BT-91) und verliert das Überweisungskonto des Unternehmens (BG-17). Jede andere E-Rechnung bleibt, wie eu_einvoice sie schrieb. Ohne eu_einvoice löst niemand das Ereignis aus.
+- `Sales Invoice` `after_einvoice_generation` (von eu_einvoice mit dem gebauten Dokument ausgelöst): Wird jede Zeile des Zahlungsplans mit Betrag per SEPA-Lastschrift eingezogen, hat das Unternehmen eine gültige Gläubiger-Identifikationsnummer und nennt die Rechnung ein Mandat, erhält die E-Rechnung den Zahlungsmittelcode 59 (UNTDID 4461), die Gläubiger-Identifikationsnummer (BT-90), die Mandatsreferenz in jeder Zahlungsbedingung (BT-89) und die belastete IBAN des Mandats (BT-91) und verliert das Überweisungskonto des Unternehmens (BG-17); sie enthält genau ein Zahlungsmittel. Jede andere E-Rechnung bleibt, wie eu_einvoice sie schrieb. Ohne eu_einvoice löst niemand das Ereignis aus.
+- Beide Ereignisse tun nichts, solange eine andere installierte App eine Methode gleichen Namens für dasselbe Ereignis registriert und noch eigene Einstellungen zur Lastschrift hat (siehe unten); ohne solche Einstellungen findet die Methode jener App nichts zu tun, und die von Forderungsbote läuft. Der Bericht „Einrichtungsprüfung“ nennt beide Zustände, den zweiten als Fehler.
+
+### Mit der Druck-App geteilt
+
+Bis die Druck-App der Familie sie abgibt, bringt sie `SEPA Mandate` und `Sales Invoice.sepa_mandate` ebenfalls mit. Forderungsbote setzt das Modul beider bei jeder Installation und Migration auf das eigene, bevor Frappe die Dateien der Apps abgleicht und noch einmal danach, damit die App, die zuletzt abgleicht, sie nicht behält. Bevor sie selbst entfernt wird, während die Druck-App sie noch mitbringt, gibt sie beide an das Modul der Druck-App zurück und behält ihre Datensätze, das Custom Field, Versionen und Kommentare.
+
+Die Druck-App entfernt sie in dieser Reihenfolge, in einem Release:
+
+1. In einem `before_migrate`-Hook oder einem `pre_model_sync`-Patch das Modul des DocTypes `SEPA Mandate` und des Custom Fields `Sales Invoice-sepa_mandate` auf `Forderungsbote` setzen, wo Forderungsbote installiert ist.
+2. Danach das JSON des DocTypes und die Zeile des Custom Fields aus ihren Fixtures entfernen, dazu ihre beiden Hooks an der Ausgangsrechnung.
+3. Nie den DocType, seine Tabelle oder das Custom Field löschen: Sie enthalten die Mandate und die Verknüpfungen der Rechnungen.
 
 ## Referenzzinssatz und Verzugszinsen
 

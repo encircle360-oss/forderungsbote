@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 0da54b08e39c5adf069c1ca30c1bbcf197e69747ccddce13667d401705d48427 -->
+<!-- translated from README.md sha256 8c6448487694ebb54f263b35b2816fb1893e6490644fc45af339135a74353c10 -->
 <div align="center">
 
 <img src="forderungsbote/public/images/forderungsbote-logo.svg" alt="Das Zeichen von Forderungsbote: eine Rechnung mit einer Uhr daneben" width="80">
@@ -35,7 +35,7 @@ Forderungsbote führt, was mit einer Ausgangsrechnung geschieht, wenn sie gestel
 
 ## Stand
 
-**Status: in Entwicklung, noch nicht einsatzfähig.** Die App installiert sich auf einer Site mit ERPNext 16 und zeigt ihren Arbeitsbereich mit dem Block „Über Forderungsbote“. Die Seite [Schnittstellen](docs/de/schnittstellen.md) nennt den Vertrag für SEPA-Lastschrift, Referenzzinssatz und Mahnen nach Stufen, den die nächsten Pull Requests bauen; keiner davon ist schon gemergt.
+**Status: in Entwicklung, noch nicht einsatzfähig.** Die App installiert sich auf einer Site mit ERPNext 16 und zeigt ihren Arbeitsbereich mit dem Block „Über Forderungsbote“. Die [SEPA-Lastschrift](docs/de/sepa-lastschrift.md) ist gebaut: Mandate, die Gläubiger-Identifikationsnummer, die Markierung an der Zahlungsart, das Mandat jeder Rechnung und die Lastschrift in ihrer E-Rechnung. Die Seite [Schnittstellen](docs/de/schnittstellen.md) nennt den Vertrag für Referenzzinssatz und Mahnen nach Stufen, die folgen.
 
 ## Voraussetzungen
 
@@ -65,7 +65,8 @@ Forderungsbote setzt nur ERPNext voraus und importiert keine andere App; die App
 ## Dokumentation
 
 - [Schnittstellen](docs/de/schnittstellen.md): worauf sich andere Apps verlassen dürfen, mit dem Stand jedes Teils
-- [Entwicklung](docs/de/development.md): Tests, Linter, Übersetzungen und wie eine Änderung auf `main` kommt
+- [SEPA-Lastschrift](docs/de/sepa-lastschrift.md): Mandate, Gläubiger-Identifikationsnummer, das Mandat einer Rechnung und die Lastschrift in ihrer E-Rechnung
+- [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung auf `main` kommt
 - [Haftungsausschluss](docs/de/haftungsausschluss.md): ohne Gewähr, keine Rechts- oder Steuerberatung, Verantwortung für jede Forderung
 - [Mitwirken](CONTRIBUTING.md), [Hinweise für Coding-Agenten](AGENTS.md), [Sicherheit](SECURITY.md)
 

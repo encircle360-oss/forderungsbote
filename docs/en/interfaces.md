@@ -10,7 +10,7 @@ Forderungsbote imports no other app of its family and not eu_einvoice. Another a
 
 | Part | State |
 |---|---|
-| [SEPA direct debit](#sepa-direct-debit) | not merged yet: built in the pull request "SEPA mandates and direct debit" |
+| [SEPA direct debit](#sepa-direct-debit) | built |
 | [Reference interest rate and default interest](#reference-interest-rate-and-default-interest) | not merged yet: built in the pull request "reference interest rate" |
 | [Dunning by level](#dunning-by-level) | not merged yet: built in the pull request "dunning by level" |
 
@@ -19,14 +19,14 @@ A part marked "not merged yet" is the agreed contract; its names do not change w
 ## Conventions
 
 - Money crosses the interface as `decimal.Decimal`, rates as `Decimal` percentages per year (`1.27` is 1.27 %), dates as `datetime.date`.
-- A function under `forderungsbote.api` checks no rights of its own unless its entry says so; it runs with the rights of the caller's session, as any other server code of the caller does.
+- A function under `forderungsbote.api` runs with the rights of the caller's session and checks the rights its entry names; without them it raises `frappe.PermissionError`.
 - A function that cannot answer returns `None` or an empty list as its entry says; it does not raise for a missing record.
 
 ## SEPA direct debit
 
 ### Data
 
-- **DocType `SEPA Mandate`** (module Forderungsbote, named `MDT-#####`): `company` (Link Company), `customer` (Link Customer), `mandate_reference` (Data, at most 35 characters, unique per company without regard to case), `scheme` (Select: `SEPA Core Direct Debit` or `SEPA B2B Direct Debit`), `sequence_type` (Select: `Recurring` or `One-Off`), `date_of_signature` (Date), `bank_account` (Link Bank Account of the customer), `iban` (fetched from the bank account, read only), `is_default` (Check, at most one enabled default per company and customer), `disabled` (Check).
+- **DocType `SEPA Mandate`** (module Forderungsbote, named `MDT-#####`): `company` (Link Company), `customer` (Link Customer), `mandate_reference` (Data, at most 35 characters, unique per company without regard to case), `scheme` (Select: `SEPA Core Direct Debit` or `SEPA B2B Direct Debit`), `sequence_type` (Select: `Recurring` or `One-Off`), `date_of_signature` (Date), `bank_account` (Link Bank Account of the customer with an IBAN, required, so that the e-invoice always carries the debited account), `iban` (fetched from the bank account, read only), `is_default` (Check, at most one enabled default per company and customer), `disabled` (Check).
 - **Custom Field `Sales Invoice.sepa_mandate`** (Link SEPA Mandate): the mandate the invoice is collected under.
 - **Custom Field `Company.sepa_creditor_identifier`** (Data): the SEPA creditor identifier of the company, stored without spaces in capitals, its check digits checked (EPC262).
 - **Custom Field `Mode of Payment.sepa_direct_debit`** (Check): the mode of payment is collected by SEPA direct debit. This is the one declaration every app reads; no app keeps a setting of its own for it.
@@ -35,15 +35,26 @@ A part marked "not merged yet" is the agreed contract; its names do not change w
 
 | Function | Result |
 |---|---|
-| `forderungsbote.api.is_sepa_direct_debit(mode_of_payment: str \| None) -> bool` | Whether the mode of payment is collected by SEPA direct debit. `False` for `None` or an unknown name. |
-| `forderungsbote.api.sepa_direct_debit_modes() -> list[str]` | The names of all modes of payment collected by SEPA direct debit, sorted. |
-| `forderungsbote.api.creditor_identifier(company: str) -> str \| None` | The creditor identifier of the company, or `None` where it has none. |
-| `forderungsbote.api.sepa_mandate(name: str \| None) -> dict \| None` | The mandate as it reads now, also when disabled: `name`, `company`, `customer`, `mandate_reference`, `scheme`, `scheme_code` (`CORE` or `B2B`, the code of a collection file), `sequence_type`, `sequence_code` (`RCUR` or `OOFF`), `date_of_signature`, `bank_account`, `iban` (of the bank account now, compact), `is_default`, `disabled`. `None` for `None` or an unknown name. |
+| `forderungsbote.api.is_sepa_direct_debit(mode_of_payment: str \| None) -> bool` | Whether the mode of payment is collected by SEPA direct debit. `False` for `None` or an unknown name. Needs no right: it answers yes or no about a declaration and discloses no record, so apps call it while sending or printing as users without rights on Mode of Payment. |
+| `forderungsbote.api.sepa_direct_debit_modes() -> list[str]` | The names of all modes of payment collected by SEPA direct debit, sorted. Needs no right: names only. |
+| `forderungsbote.api.creditor_identifier(company: str) -> str \| None` | The creditor identifier of the company, or `None` where it has none. Needs read on the company. |
+| `forderungsbote.api.sepa_mandate(name: str \| None) -> dict \| None` | The mandate as it reads now, also when disabled: `name`, `company`, `customer`, `mandate_reference`, `scheme`, `scheme_code` (`CORE` or `B2B`, the code of a collection file), `sequence_type`, `sequence_code` (`RCUR` or `OOFF`), `date_of_signature`, `bank_account`, `iban` (of the bank account now, compact), `is_default`, `disabled`. `None` for `None` or an unknown name. Needs read on the mandate. |
 
 ### Document events
 
 - `Sales Invoice` `validate`: when a draft is saved or submitted and a row of its payment schedule with an amount uses a mode of payment collected by SEPA direct debit, an invoice that names no mandate gets the only enabled mandate of its company and customer, or the default of several; a mandate the invoice names must be enabled and of its company and customer, or saving is refused. Cancelling and the fields allowed on submit leave the mandate alone.
-- `Sales Invoice` `after_einvoice_generation` (raised by eu_einvoice with the document it built): where every row of the payment schedule with an amount is collected by SEPA direct debit, the company has a valid creditor identifier and the invoice names a mandate, the e-invoice gets payment means code 59 (UNTDID 4461), the creditor identifier (BT-90), the mandate reference in every payment term (BT-89) and the debited IBAN of the mandate (BT-91), and loses the credit transfer account of the company (BG-17). Any other e-invoice stays as eu_einvoice wrote it. Without eu_einvoice nothing raises the event.
+- `Sales Invoice` `after_einvoice_generation` (raised by eu_einvoice with the document it built): where every row of the payment schedule with an amount is collected by SEPA direct debit, the company has a valid creditor identifier and the invoice names a mandate, the e-invoice gets payment means code 59 (UNTDID 4461), the creditor identifier (BT-90), the mandate reference in every payment term (BT-89) and the debited IBAN of the mandate (BT-91), and loses the credit transfer account of the company (BG-17); it carries exactly one payment means. Any other e-invoice stays as eu_einvoice wrote it. Without eu_einvoice nothing raises the event.
+- Both events do nothing while another installed app registers a method of the same name for the same event and still has direct-debit settings of its own (see below); without such settings that app's method finds nothing to do and Forderungsbote's runs. The report Receivables Setup Check names either state, the second as an error.
+
+### Shared with the print app
+
+Until the print app of the family gives them up, it ships `SEPA Mandate` and `Sales Invoice.sepa_mandate` too. Forderungsbote sets the module of both to its own on every install and migrate, before Frappe syncs the files of the apps and again after, so that the app that syncs last does not keep them. Before it is removed itself while the print app still ships them, it hands both to the print app's module, and it keeps their records, the custom field, versions and comments.
+
+The print app removes them in this order, in one release:
+
+1. In a `before_migrate` hook or a `pre_model_sync` patch, set the module of the DocType `SEPA Mandate` and of the Custom Field `Sales Invoice-sepa_mandate` to `Forderungsbote` where Forderungsbote is installed.
+2. Then drop the JSON of the DocType and the row of the custom field from its fixtures, and its two hooks on Sales Invoice.
+3. Never delete the DocType, its table or the custom field: they hold the mandates and the links of the invoices.
 
 ## Reference interest rate and default interest
 
