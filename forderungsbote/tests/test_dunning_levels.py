@@ -1594,6 +1594,47 @@ class SeveralCompaniesTest(data.SiteTestCase):
 		self.assertIn(data.OTHER_ABBR, frappe.db.get_value("Dunning Type", theirs[0], "dunning_type"))
 
 
+class LetterWordingTest(data.SiteTestCase):
+	"""Every preset text is true whether or not the Dunning claims a fee or interest."""
+
+	def render(self, text: str, fee: float, interest: float) -> str:
+		from jinja2.sandbox import SandboxedEnvironment
+
+		context = {
+			"customer_kind": levels.BUSINESS,
+			"customer_name": "Muster Kunde AG",
+			"payment_deadline": data.days(14),
+			"dunning_fee": fee,
+			"total_interest": interest,
+			"frappe": {"utils": {"formatdate": frappe.utils.formatdate}},
+		}
+		return frappe.utils.strip_html(SandboxedEnvironment().from_string(text).render(context))
+
+	def test_the_charges_named_follow_what_the_dunning_claims(self):
+		words = {
+			"de": {"both": "Zinsen und Kosten", "fee": "Kosten", "interest": "Zinsen"},
+			"en": {"both": "interest and charges", "fee": "charges", "interest": "interest"},
+		}
+		for level in germany.LEVELS:
+			for text in level.texts:
+				named = words[text.language]
+				with self.subTest(level=level.title, language=text.language):
+					both = self.render(text.body, 40, 5)
+					fee = self.render(text.body, 40, 0)
+					interest = self.render(text.body, 0, 5)
+					nothing = self.render(text.body, 0, 0)
+					if level.number == 1:
+						self.assertEqual({both, fee, interest}, {nothing})
+						continue
+					self.assertIn(named["both"], both)
+					self.assertIn(named["fee"], fee)
+					self.assertNotIn(named["interest"], fee)
+					self.assertIn(named["interest"], interest)
+					self.assertNotIn(named["fee"], interest)
+					self.assertNotIn(named["fee"], nothing)
+					self.assertNotIn(named["interest"], nothing)
+
+
 class PrintFormatTest(data.SiteTestCase):
 	def test_a_company_with_levels_whose_letters_would_print_the_internal_name_is_a_finding(self):
 		level("Muster-Erinnerung", 1)
