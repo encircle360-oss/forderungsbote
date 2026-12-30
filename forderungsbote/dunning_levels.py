@@ -1433,7 +1433,7 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 	"""The values of a Dunning Type for a preset level, with what the print app kept for its number: days to pay that
 	end before the next level is due, its own text in every language (after the salutation of each), as the print app
 	printed it in every language, and its own title in every language unless it kept a default title."""
-	from forderungsbote.presets.germany import PRINT_APP_TITLES
+	from forderungsbote.presets.germany import EMPTY_LINE, PRINT_APP_TITLES
 
 	payment_days = preset.payment_days
 	texts = [
@@ -1455,7 +1455,9 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 		payment_days = int(kept.days_to_pay)
 	for row in texts:
 		if (kept.get("text") or "").strip():
-			row["body_text"] = row["body_text"].split("</p>", 1)[0] + "</p>" + _kept_text(kept.text)
+			row["body_text"] = (
+				row["body_text"].split("</p>", 1)[0] + "</p>" + EMPTY_LINE + _kept_text(kept.text)
+			)
 		if (kept.get("title") or "").strip() and kept.title.strip() not in PRINT_APP_TITLES:
 			row["letter_title"] = kept.title.strip()
 	return {

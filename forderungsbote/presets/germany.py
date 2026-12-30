@@ -124,17 +124,22 @@ BASE_RATE = SeriesPreset(
 )
 
 DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) | e }}"
-BUSINESS_DE = "<p>Sehr geehrte Damen und Herren,</p>"
-BUSINESS_EN = "<p>Dear Sir or Madam,</p>"
-CONSUMER_DE = "<p>Guten Tag {{ customer_name | e }},</p>"
-CONSUMER_EN = "<p>Dear {{ customer_name | e }},</p>"
+EMPTY_LINE = "<p><br></p>"
+"""An empty line as Frappe's letter-text editor writes it; ERPNext's print, the print app and an e-mail show it as one."""
+BUSINESS_DE = "<p>Sehr geehrte Damen und Herren,</p>" + EMPTY_LINE
+BUSINESS_EN = "<p>Dear Sir or Madam,</p>" + EMPTY_LINE
+CONSUMER_DE = "<p>Guten Tag {{ customer_name | e }},</p>" + EMPTY_LINE
+CONSUMER_EN = "<p>Dear {{ customer_name | e }},</p>" + EMPTY_LINE
 EITHER_DE = (
 	'<p>{% if customer_kind == "Consumer" %}Guten Tag {{ customer_name | e }},'
-	"{% else %}Sehr geehrte Damen und Herren,{% endif %}</p>"
+	"{% else %}Sehr geehrte Damen und Herren,{% endif %}</p>" + EMPTY_LINE
 )
-EITHER_EN = '<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name | e }},{% else %}Dear Sir or Madam,{% endif %}</p>'
-CLOSING_DE = "<p>Mit freundlichen Grüßen</p>"
-CLOSING_EN = "<p>Kind regards</p>"
+EITHER_EN = (
+	'<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name | e }},{% else %}Dear Sir or Madam,{% endif %}</p>'
+	+ EMPTY_LINE
+)
+CLOSING_DE = EMPTY_LINE + "<p>Mit freundlichen Grüßen</p>"
+CLOSING_EN = EMPTY_LINE + "<p>Kind regards</p>"
 REMINDER_TEXTS = (
 	Text(
 		"de",
