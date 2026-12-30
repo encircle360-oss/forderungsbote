@@ -7,6 +7,8 @@ under every test class.
 The creditor identifier is the example of the Deutsche Bundesbank and the IBANs are example IBANs of German banking
 literature, all with valid check digits."""
 
+from datetime import date, timedelta
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, today
@@ -164,6 +166,8 @@ def make() -> None:
 	)
 	ensure("Mode of Payment", DEBIT, {"mode_of_payment": DEBIT, "type": "Bank", "sepa_direct_debit": 1})
 	ensure("Mode of Payment", TRANSFER, {"mode_of_payment": TRANSFER, "type": "Bank"})
+	if frappe.db.exists("Currency", "USD"):
+		frappe.db.set_value("Currency", "USD", "enabled", 1)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the data stands under every test class
 
 
@@ -212,18 +216,20 @@ def mandate(
 def invoice(
 	amount: float = 1000,
 	*,
-	due: int | tuple[int, ...] = 14,
+	due: int | date | tuple[int | date, ...] = 14,
 	modes: tuple[str | None, ...] | None = None,
 	customer: str = CUSTOMER,
 	company: str = COMPANY,
-	posted: int | None = None,
+	posted: int | date | None = None,
 	submit: bool = False,
 	**values,
 ):
-	"""A Sales Invoice with one row of its payment schedule for each day of `due`, counted from today, in equal
+	"""A Sales Invoice with one row of its payment schedule for each day of `due`, a date or counted from today, in equal
 	parts, each with its mode of payment; posted 30 days before the first due date unless `posted` says otherwise.
 	Inserted, and submitted when asked."""
-	dues = (due,) if isinstance(due, int) else due
+	dues = tuple(
+		day if isinstance(day, date) else days(day) for day in ((due,) if not isinstance(due, tuple) else due)
+	)
 	modes = modes or (None,) * len(dues)
 	part = round(amount / len(dues), 2)
 	parts = [part] * (len(dues) - 1) + [round(amount - part * (len(dues) - 1), 2)]
@@ -233,9 +239,13 @@ def invoice(
 			"doctype": "Sales Invoice",
 			"company": company,
 			"customer": customer,
-			"posting_date": days(min(dues) - 30 if posted is None else posted),
+			"posting_date": min(dues) - timedelta(days=30)
+			if posted is None
+			else posted
+			if isinstance(posted, date)
+			else days(posted),
 			"set_posting_time": 1,
-			"due_date": days(max(dues)),
+			"due_date": max(dues),
 			"currency": "EUR",
 			"conversion_rate": 1,
 			"selling_price_list": PRICE_LIST,
@@ -254,7 +264,7 @@ def invoice(
 			],
 			"payment_schedule": [
 				{
-					"due_date": days(day),
+					"due_date": day,
 					"invoice_portion": round(value * 100 / amount, 6),
 					"payment_amount": value,
 					"mode_of_payment": mode,

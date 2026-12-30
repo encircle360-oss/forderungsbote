@@ -34,3 +34,65 @@ class GermanPresetTest(TestCase):
 			),
 		)
 		self.assertEqual(series.values, germany.PUBLISHED)
+
+
+class GermanLevelsTest(TestCase):
+	def test_the_levels_follow_the_agreed_scheme(self):
+		from forderungsbote import levels
+
+		self.assertEqual(
+			[
+				(
+					level.title,
+					level.number,
+					level.customer_kind,
+					level.wait_days,
+					level.payment_days,
+					level.fee,
+					level.spread,
+				)
+				for level in germany.LEVELS
+			],
+			[
+				("Zahlungserinnerung", 1, levels.ALL, 5, 14, 0, 0),
+				("1. Mahnung", 2, levels.BUSINESS, 15, 14, 40, 9),
+				("1. Mahnung (Verbraucher)", 2, levels.CONSUMER, 15, 14, 0, 5),
+				("2. Mahnung", 3, levels.BUSINESS, 15, 14, 40, 9),
+				("2. Mahnung (Verbraucher)", 3, levels.CONSUMER, 15, 14, 0, 5),
+			],
+		)
+		reminder, *letters = germany.LEVELS
+		self.assertFalse(reminder.charged)
+		self.assertEqual(reminder.actions, (germany.Action(levels.SEND_BY_EMAIL, levels.AUTOMATIC),))
+		for letter in letters:
+			with self.subTest(level=letter.title):
+				self.assertTrue(letter.charged)
+				self.assertEqual(letter.series, germany.BASE_RATE_TITLE)
+				self.assertEqual(
+					letter.actions, (germany.Action(levels.SEND_BY_EMAIL, levels.BY_CONFIRMATION),)
+				)
+				self.assertEqual(letter.flat_sum_basis, levels.PER_INVOICE)
+		self.assertEqual(
+			levels.short_waits(
+				[
+					levels.Level(
+						level.title, level.number, level.customer_kind, level.wait_days, level.payment_days
+					)
+					for level in germany.LEVELS
+				]
+			),
+			[],
+		)
+
+	def test_every_letter_prints_its_deadline_in_german_and_english_and_counts_the_thirty_days(self):
+		for level in germany.LEVELS:
+			with self.subTest(level=level.title):
+				self.assertEqual([text.language for text in level.texts], ["de", "en"])
+				self.assertTrue(all(germany.DEADLINE in text.body for text in level.texts))
+				self.assertEqual(level.interest_start, germany.REMINDER_OR_30_DAYS.name)
+
+	def test_a_consumer_level_stays_within_the_consumer_spread_of_the_base_rate(self):
+		self.assertEqual(germany.BASE_RATE.consumer_spread_limit, 5)
+		for level in germany.LEVELS:
+			if level.customer_kind != "Business":
+				self.assertLessEqual(level.spread, germany.BASE_RATE.consumer_spread_limit)
