@@ -40,6 +40,22 @@ def parts(page: Path) -> list[tuple[str, str, bool]]:
 	return found
 
 
+def described() -> list[str]:
+	"""The functions forderungsbote.api.describe lists, read from the tuple FUNCTIONS in its source."""
+	tree = ast.parse(API.read_text(encoding="utf-8"))
+	for node in tree.body:
+		if isinstance(node, ast.Assign) and any(
+			getattr(target, "id", "") == "FUNCTIONS" for target in node.targets
+		):
+			return list(ast.literal_eval(node.value))
+	return []
+
+
+class DescribeTest(TestCase):
+	def test_describe_lists_every_public_function_of_the_api(self):
+		self.assertEqual(described(), sorted(functions()))
+
+
 class InterfacesPageTest(TestCase):
 	def test_every_function_of_the_api_is_described_on_both_pages(self):
 		for page in PAGES:

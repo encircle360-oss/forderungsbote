@@ -3,6 +3,7 @@ and what holds them back, the charges of a Dunning (interest by balance and rate
 the carry-forward of unpaid charges), the refusals of make_dunning with their codes, the preview, the German presets
 and the report Due Reminders. Dates are counted from today, apart from the case of the 30 days, which has fixed ones."""
 
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
@@ -12,7 +13,7 @@ from frappe.utils import flt
 
 from forderungsbote import api, checks, claim, dunning_levels, levels
 from forderungsbote.dunning_levels import DunningRefused
-from forderungsbote.findings import INDIVIDUAL_AS_BUSINESS
+from forderungsbote.findings import INDIVIDUAL_AS_BUSINESS, NO_DISPATCH_RULE, UNKNOWN_DISPATCH_RULE
 from forderungsbote.patches import mark_individual_customers_as_consumers
 from forderungsbote.presets import germany
 from forderungsbote.tests import data
@@ -308,6 +309,119 @@ class TypeCheckTest(data.SiteTestCase):
 			level(
 				"Muster-Kanal", 1, dunning_actions=[{"action": levels.SEND_BY_POST, "channel": "Muster-Post"}]
 			)
+
+
+RULES_SEEN: list = []
+MAIL = {"action": levels.SEND_BY_EMAIL, "execution": levels.AUTOMATIC}
+
+
+def muster_rules(dunning_type: str | None = None) -> list[str]:
+	"""A provider of dispatch rules as the dispatch app registers one."""
+	RULES_SEEN.append(dunning_type)
+	return ["Muster-Mahnbrief", "Muster-Mahnmail"]
+
+
+def with_rules():
+	real = frappe.get_hooks
+
+	def hooks(name=None, *args, **kwargs):
+		if name == dunning_levels.RULE_HOOK:
+			return [f"{__name__}.muster_rules"]
+		return real(name, *args, **kwargs)
+
+	return mock.patch.object(frappe, "get_hooks", side_effect=hooks)
+
+
+class DispatchRuleTest(data.SiteTestCase):
+	def findings(self, dunning_type):
+		return [
+			(finding.code, finding.values)
+			for finding in checks.findings()
+			if finding.code in (NO_DISPATCH_RULE, UNKNOWN_DISPATCH_RULE) and finding.values[0] == dunning_type
+		]
+
+	def test_without_a_provider_a_rule_is_kept_unchecked_and_the_setup_check_reports_both_gaps(self):
+		name = level(
+			"Muster-Erinnerung",
+			1,
+			dunning_actions=[MAIL, {"action": levels.SEND_BY_POST, "dispatch_rule": "Muster-Mahnbrief"}],
+		)
+		self.assertEqual(dunning_levels.dispatch_rules(name), [])
+		self.assertEqual(
+			self.findings(name),
+			[
+				(NO_DISPATCH_RULE, (name, 1, levels.SEND_BY_EMAIL)),
+				(UNKNOWN_DISPATCH_RULE, (name, 2, "Muster-Mahnbrief")),
+			],
+		)
+
+	def test_with_a_provider_a_rule_must_be_one_it_names_and_is_offered_for_the_level(self):
+		RULES_SEEN.clear()
+		with with_rules():
+			self.assertRaises(
+				frappe.ValidationError,
+				level,
+				"Muster-Erinnerung",
+				1,
+				dunning_actions=[MAIL | {"dispatch_rule": "Muster-Unbekannt"}],
+			)
+			name = level(
+				"Muster-Erinnerung", 1, dunning_actions=[MAIL | {"dispatch_rule": "Muster-Mahnmail"}]
+			)
+			self.assertEqual(dunning_levels.dispatch_rules(name), ["Muster-Mahnbrief", "Muster-Mahnmail"])
+			self.assertEqual(self.findings(name), [])
+		self.assertIn(name, RULES_SEEN)
+
+	def test_the_actions_with_their_rule_before_and_after_a_dunning_exists(self):
+		name = level("Muster-Erinnerung", 1, dunning_actions=[MAIL | {"dispatch_rule": "Muster-Mahnmail"}])
+		default_format = frappe.get_meta("Dunning").default_print_format or "Standard"
+		expected = [
+			{
+				"action": levels.SEND_BY_EMAIL,
+				"channel": None,
+				"dispatch_rule": "Muster-Mahnmail",
+				"print_format": default_format,
+				"execution": levels.AUTOMATIC,
+			}
+		]
+		self.assertEqual(api.dunning_level(name)["actions"], expected)
+		invoice = overdue()
+		self.assertEqual(api.preview_dunning(invoice.name, [], name)["actions"], expected)
+		self.assertEqual(api.dunning_actions(api.make_dunning(invoice.name, [], name)), expected)
+
+	def test_the_german_levels_take_the_rule_chosen_for_each_level_and_none_otherwise(self):
+		titles = [level.title for level in germany.LEVELS]
+		self.assertEqual(dunning_levels.german_level_titles(), titles)
+		names = dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		self.assertEqual(
+			{
+				row.dispatch_rule
+				for name in names
+				for row in frappe.get_doc("Dunning Type", name).dunning_actions
+			},
+			{None},
+		)
+		for name in names:
+			frappe.delete_doc("Dunning Type", name, force=True)
+		reminder = next(level.title for level in germany.LEVELS if level.number == 1)
+		with with_rules():
+			names = dunning_levels.load_german_presets(
+				data.COMPANY, data.account("Zinserträge"), json.dumps({reminder: "Muster-Mahnmail"})
+			)
+		first = frappe.get_doc("Dunning Type", {"dunning_type": reminder, "company": data.COMPANY})
+		self.assertEqual(
+			{row.dispatch_rule for row in first.dunning_actions if row.action != levels.HAND_OVER},
+			{"Muster-Mahnmail"},
+		)
+		self.assertEqual(
+			{
+				row.dispatch_rule
+				for name in names
+				if name != first.name
+				for row in frappe.get_doc("Dunning Type", name).dunning_actions
+			},
+			{None},
+		)
 
 
 class ConsumerTest(data.SiteTestCase):
@@ -1121,12 +1235,14 @@ class MakeDunningTest(data.SiteTestCase):
 				{
 					"action": levels.SEND_BY_EMAIL,
 					"channel": None,
+					"dispatch_rule": None,
 					"print_format": default_format,
 					"execution": levels.AUTOMATIC,
 				},
 				{
 					"action": levels.SEND_BY_POST,
 					"channel": None,
+					"dispatch_rule": None,
 					"print_format": default_format,
 					"execution": levels.BY_CONFIRMATION,
 				},
