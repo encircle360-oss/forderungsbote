@@ -94,8 +94,8 @@ class GermanLevelsTest(TestCase):
 	def test_every_letter_reads_as_a_finished_letter_with_its_title_salutation_and_closing(self):
 		titles = {
 			1: {"de": "Zahlungserinnerung", "en": "Payment Reminder"},
-			2: {"de": "Mahnung", "en": "Dunning Letter"},
-			3: {"de": "2. Mahnung", "en": "Second Dunning Letter"},
+			2: {"de": "Mahnung", "en": "Reminder"},
+			3: {"de": "2. Mahnung", "en": "Second Reminder"},
 		}
 		salutations = {
 			levels.BUSINESS: {
@@ -117,9 +117,16 @@ class GermanLevelsTest(TestCase):
 							self.assertIn(salutations[kind][text.language][3:-5], text.body)
 					else:
 						self.assertTrue(text.body.startswith(salutations[level.customer_kind][text.language]))
+					self.assertNotIn("(", text.title)
 					second = text.body.split("</p>", 1)[1]
 					self.assertTrue(second.startswith("<p>") and second[3].isupper())
 					self.assertTrue(text.closing)
+
+	def test_the_english_letters_refer_to_the_previous_letter_by_its_printed_title(self):
+		english = {level.number: text.body for level in germany.LEVELS for text in level.texts if text.language == "en"}
+		self.assertIn("Despite our payment reminder,", english[2])
+		self.assertIn("Despite our reminder,", english[3])
+		self.assertEqual((germany.FINAL_TITLES["de"], germany.FINAL_TITLES["en"]), ("Letzte Mahnung", "Final Reminder"))
 
 	def test_a_consumer_level_stays_within_the_consumer_spread_of_the_base_rate(self):
 		self.assertEqual(germany.BASE_RATE.consumer_spread_limit, 5)
