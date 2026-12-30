@@ -53,6 +53,7 @@ LEVEL_CHANGED_CODE = "level_changed"
 FUTURE_CODE = "future_date"
 RATE_UNKNOWN_CODE = "rate_unknown"
 DRAFT_CODE = "draft_exists"
+CONCURRENT_CODE = "concurrent_change"
 UNKNOWN_RULE_CODE = "unknown_rule"
 DATE_CODE = "date_before_previous"
 BOOKED_AFTER_CODE = "booked_after_date"
@@ -67,6 +68,7 @@ CODES = (
 	FUTURE_CODE,
 	RATE_UNKNOWN_CODE,
 	DRAFT_CODE,
+	CONCURRENT_CODE,
 	UNKNOWN_RULE_CODE,
 	DATE_CODE,
 	BOOKED_AFTER_CODE,
@@ -90,6 +92,8 @@ UNKNOWN_CHANNEL = "Row {0}: {1} is no channel an app of this site declares."
 UNKNOWN_RULE_NAME = "Row {0}: {1} is no dispatch rule an app of this site offers for this level."
 SENDING = ("Send by E-Mail", "Send by Post")
 WAIVER_REASON = "Give the reason why this Dunning claims no charges."
+BATCH_LOST = "The database ended the run (a deadlock, or another job dunning the same case at the same time), so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them."
+CONCURRENT = "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
 UNKNOWN_RULE = "The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type."
 DATE_BEFORE = (
@@ -143,6 +147,8 @@ TEXTS = (
 	CREATED,
 	NEEDS_INCOME_ACCOUNT,
 	DRAFT_EXISTS,
+	CONCURRENT,
+	BATCH_LOST,
 	UNKNOWN_RULE,
 	DATE_BEFORE,
 	BOOKED_AFTER,

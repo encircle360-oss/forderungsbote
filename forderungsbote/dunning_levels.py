@@ -218,44 +218,118 @@ def claims_of(invoice, past: list) -> list[Claim]:
 	return found
 
 
-def written_off(invoice: str) -> bool:
-	"""Whether a submitted Write Off Entry names the invoice."""
+def _written_off(names) -> set[str]:
+	"""The invoices among the names a submitted Write Off Entry names, in one query."""
+	names = list(names)
+	if not names:
+		return set()
 	account = frappe.qb.DocType("Journal Entry Account")
 	entry = frappe.qb.DocType("Journal Entry")
-	return bool(
+	return set(
 		frappe.qb.from_(account)
 		.join(entry)
 		.on(entry.name == account.parent)
-		.select(account.name)
+		.select(account.reference_name)
+		.distinct()
 		.where(account.reference_type == INVOICE)
-		.where(account.reference_name == invoice)
+		.where(account.reference_name.isin(names))
 		.where(entry.docstatus == 1)
 		.where(entry.voucher_type == "Write Off Entry")
-		.limit(1)
-		.run()
+		.run(pluck=True)
 	)
 
 
+def written_off(invoice: str) -> bool:
+	"""Whether a submitted Write Off Entry names the invoice."""
+	return invoice in _written_off([invoice])
+
+
+INVOICE_FIELDS = (
+	"name",
+	"company",
+	"customer",
+	"currency",
+	"party_account_currency",
+	"conversion_rate",
+	"outstanding_amount",
+	"is_opening",
+	"due_date",
+	"posting_date",
+	"grand_total",
+	"rounded_total",
+)
+SCHEDULE_FIELDS = ("name", "parent", "idx", "due_date", "payment_amount", "outstanding", "mode_of_payment")
+
+
+def _snapshot(names) -> dict[str, frappe._dict]:
+	"""The invoices with the rows of their payment schedules, in two queries, as far as the cases need them."""
+	names = list(names)
+	if not names:
+		return {}
+	invoice = frappe.qb.DocType(INVOICE)
+	found = {
+		row.name: frappe._dict(row, payment_schedule=[])
+		for row in frappe.qb.from_(invoice)
+		.select(*(invoice[field] for field in INVOICE_FIELDS))
+		.where(invoice.name.isin(names))
+		.run(as_dict=True)
+	}
+	schedule = frappe.qb.DocType(SCHEDULE)
+	for row in (
+		frappe.qb.from_(schedule)
+		.select(*(schedule[field] for field in SCHEDULE_FIELDS))
+		.where(schedule.parenttype == INVOICE)
+		.where(schedule.parent.isin(names))
+		.orderby(schedule.idx)
+		.run(as_dict=True)
+	):
+		found[row.parent].payment_schedule.append(row)
+	return found
+
+
+def _customers(names) -> dict[str, frappe._dict]:
+	"""Whether each customer is a consumer and disabled, in one query."""
+	names = sorted(set(names))
+	if not names:
+		return {}
+	customer = frappe.qb.DocType("Customer")
+	return {
+		row.name: row
+		for row in frappe.qb.from_(customer)
+		.select(customer.name, customer.consumer, customer.disabled)
+		.where(customer.name.isin(names))
+		.run(as_dict=True)
+	}
+
+
 def cases_of(
-	invoice, day: date, minimum: Decimal = Decimal(0), past: list | None = None
+	invoice,
+	day: date,
+	minimum: Decimal = Decimal(0),
+	past: list | None = None,
+	company_levels: list | None = None,
+	consumer: bool | None = None,
+	written: bool | None = None,
 ) -> list[levels.Case]:
-	"""The cases of a submitted invoice on the day, held ones included."""
-	company_levels = levels_of(invoice.company)
+	"""The cases of a submitted invoice on the day, held ones included; what the caller has already read for many
+	invoices at once is passed in instead of being read again."""
+	company_levels = levels_of(invoice.company) if company_levels is None else company_levels
 	past = history([invoice.name]) if past is None else past
-	kind = levels.kind_of(is_consumer(invoice.customer))
+	consumer = is_consumer(invoice.customer) if consumer is None else consumer
 	return levels.cases(
 		claims_of(invoice, past),
 		company_levels,
-		kind,
+		levels.kind_of(consumer),
 		day,
-		written_off=written_off(invoice.name),
+		written_off=written_off(invoice.name) if written is None else written,
 		minimum=minimum,
 	)
 
 
-def _candidates(company: str, day: date) -> list[str]:
+def _candidates(company: str, day: date, only: str | None = None) -> list[str]:
 	"""The submitted invoices of the company the user may read, no return, with an amount outstanding and a row of
-	their payment schedule due before the day, or opening invoices without a schedule due before the day."""
+	their payment schedule due before the day, or opening invoices without a schedule due before the day; only the
+	invoice `only` where it is given."""
 	invoice = frappe.qb.DocType(INVOICE)
 	row = frappe.qb.DocType(SCHEDULE)
 	scheduled = (
@@ -270,7 +344,6 @@ def _candidates(company: str, day: date) -> list[str]:
 		.where(invoice.is_return == 0)
 		.where(invoice.outstanding_amount > 0)
 		.where(row.due_date < day)
-		.run(pluck=True)
 	)
 	with_schedule = frappe.qb.from_(row).select(row.parent).where(row.parenttype == INVOICE)
 	opening = (
@@ -283,16 +356,22 @@ def _candidates(company: str, day: date) -> list[str]:
 		.where(invoice.outstanding_amount > 0)
 		.where(invoice.due_date < day)
 		.where(invoice.name.notin(with_schedule))
-		.run(pluck=True)
 	)
-	names = sorted(set(scheduled) | set(opening))
+	if only:
+		scheduled = scheduled.where(invoice.name == only)
+		opening = opening.where(invoice.name == only)
+	names = sorted(set(scheduled.run(pluck=True)) | set(opening.run(pluck=True)))
 	readable = (
-		set(frappe.get_list(INVOICE, filters={"name": ("in", names)}, pluck="name")) if names else set()
+		set(frappe.get_list(INVOICE, filters={"name": ("in", names)}, pluck="name", limit=0))
+		if names
+		else set()
 	)
 	return [name for name in names if name in readable]
 
 
-def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool) -> dict:
+def _case_dict(
+	invoice, case: levels.Case, consumer: bool, disabled: bool, debited: set, collected: set
+) -> dict:
 	return {
 		"sales_invoice": invoice.name,
 		"payment_schedules": [row for row in case.rows if row],
@@ -308,29 +387,52 @@ def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool) -> di
 		"due_since": case.due_since,
 		"last_reminder": case.last_reminder or None,
 		"last_reminder_date": case.last_reminder_date,
-		"collected_by_sepa_direct_debit": any(direct_debit.is_debited(mode) for mode in case.modes),
+		"collected_by_sepa_direct_debit": any(mode in debited for mode in case.modes),
+		"collected_by_creditor": any(mode in collected for mode in case.modes),
 		"state": case.state,
 	}
 
 
 def due_reminders(
-	company: str, day: date | None = None, minimum: Decimal = MINIMUM, include_held: bool = False
+	company: str,
+	day: date | None = None,
+	minimum: Decimal = MINIMUM,
+	include_held: bool = False,
+	sales_invoice: str | None = None,
 ) -> list[dict]:
 	"""The cases due for a level on the day (default today) with at least `minimum` outstanding, per invoice and group
-	of rows; with include_held also those held back, with the state that says why."""
+	of rows; with include_held also those held back, with the state that says why; only the cases of `sales_invoice`
+	where it is given. The candidates, their schedules, customers, earlier Dunnings and write-offs are read in a few
+	queries for all of them at once, so that the number of queries does not grow with the number of invoices."""
 	frappe.has_permission(DUNNING, "read", throw=True)
 	day = getdate(day) if day else getdate()
-	if not levels_of(company):
+	company_levels = levels_of(company)
+	if not company_levels:
 		return []
-	names = _candidates(company, day)
+	names = _candidates(company, day, sales_invoice)
+	if not names:
+		return []
+	invoices = _snapshot(names)
+	customers = _customers(invoice.customer for invoice in invoices.values())
 	past = history(names)
+	written = _written_off(names)
+	debited = set(direct_debit.debited_modes())
+	collected = set(direct_debit.collected_modes())
+	minimum = Decimal(str(minimum))
 	found = []
 	for name in names:
-		invoice = frappe.get_doc(INVOICE, name)
-		customer = frappe.db.get_value("Customer", invoice.customer, ["consumer", "disabled"], as_dict=True)
-		for case in cases_of(invoice, day, Decimal(str(minimum)), past):
+		invoice = invoices[name]
+		customer = customers.get(invoice.customer) or frappe._dict()
+		mine = [item for item in past if item.sales_invoice == name]
+		for case in cases_of(
+			invoice, day, minimum, mine, company_levels, bool(customer.consumer), name in written
+		):
 			if case.state == levels.DUE or include_held:
-				found.append(_case_dict(invoice, case, bool(customer.consumer), bool(customer.disabled)))
+				found.append(
+					_case_dict(
+						invoice, case, bool(customer.consumer), bool(customer.disabled), debited, collected
+					)
+				)
 	return found
 
 
@@ -358,30 +460,125 @@ def _check_level(dunning_type: str, company: str, customer: str) -> dict:
 	return level
 
 
-def _existing(sales_invoice: str, rows: list[str], dunning_type: str) -> list[frappe._dict]:
+INVOICE_INDEX = "forderungsbote_sales_invoice"
+"""The index on the invoice of ERPNext's overdue-payment rows, which the locking read of the existing Dunnings of a
+case goes through, so that it locks the rows of that invoice only."""
+
+
+def ensure_invoice_index() -> None:
+	"""The index INVOICE_INDEX, on install and migrate; it stays when the app is removed, as it does no harm."""
+	if not frappe.db.has_index(f"tab{OVERDUE_PAYMENT}", INVOICE_INDEX):
+		frappe.db.add_index(OVERDUE_PAYMENT, ["sales_invoice"], index_name=INVOICE_INDEX)
+
+
+def _existing(
+	sales_invoice: str, rows: list[str], dunning_type: str, lock: bool = False
+) -> list[frappe._dict]:
 	"""The Dunnings not cancelled of the type for exactly these rows of the invoice, or for any of its rows where none
-	are named, with their date and state, the oldest first."""
-	found = []
-	for row in frappe.get_all(
-		DUNNING,
-		filters={"dunning_type": dunning_type, "docstatus": ("<", 2)},
-		fields=["name", "posting_date", "docstatus"],
-		order_by="creation asc",
-	):
-		named = frappe.get_all(
-			OVERDUE_PAYMENT,
-			filters={"parent": row.name, "parenttype": DUNNING},
-			fields=["sales_invoice", "payment_schedule"],
+	are named, with their date and state, the oldest first; one query that starts from the overdue-payment rows of the
+	invoice (through INVOICE_INDEX). Where `lock` is set it is a locking read, so that a transaction that read before it
+	took the lock on the invoice still sees a Dunning another one committed since; the lock covers the overdue-payment
+	rows of this invoice, the Dunnings they belong to and the other rows of those Dunnings, not the Dunnings of other
+	invoices of the type."""
+	mine = frappe.qb.DocType(OVERDUE_PAYMENT).as_("mine")
+	dunning = frappe.qb.DocType(DUNNING)
+	every = frappe.qb.DocType(OVERDUE_PAYMENT).as_("every")
+	query = (
+		frappe.qb.from_(mine)
+		.join(dunning)
+		.on(dunning.name == mine.parent)
+		.join(every)
+		.on((every.parent == dunning.name) & (every.parenttype == DUNNING))
+		.select(
+			dunning.name,
+			dunning.posting_date,
+			dunning.docstatus,
+			dunning.creation,
+			every.name.as_("row_name"),
+			every.sales_invoice,
+			every.payment_schedule,
 		)
-		if {item.sales_invoice for item in named} != {sales_invoice}:
-			continue
-		if not rows or sorted(item.payment_schedule or levels.WHOLE_INVOICE for item in named) == sorted(
-			rows
-		):
-			found.append(
-				frappe._dict(name=row.name, posting_date=getdate(row.posting_date), docstatus=row.docstatus)
-			)
-	return found
+		.where(mine.sales_invoice == sales_invoice)
+		.where(mine.parenttype == DUNNING)
+		.where(dunning.dunning_type == dunning_type)
+		.where(dunning.docstatus < 2)
+	)
+	if lock:
+		query = query.for_update()
+	grouped: dict[str, frappe._dict] = {}
+	for row in query.run(as_dict=True):
+		found = grouped.setdefault(
+			row.name,
+			frappe._dict(
+				name=row.name,
+				posting_date=getdate(row.posting_date),
+				docstatus=row.docstatus,
+				creation=str(row.creation),
+				invoices=set(),
+				rows={},
+			),
+		)
+		found.invoices.add(row.sales_invoice)
+		found.rows[row.row_name] = row.payment_schedule or levels.WHOLE_INVOICE
+	return [
+		found
+		for found in sorted(grouped.values(), key=lambda item: (item.creation, item.name))
+		if found.invoices == {sales_invoice} and (not rows or sorted(found.rows.values()) == sorted(rows))
+	]
+
+
+CHANGED_SINCE_READ = 1020
+"""MariaDB's error for a locking read of a row another transaction changed after this one began to read. As a deadlock
+(1213) does, it ends the whole transaction: a racing batch on the CI's MariaDB showed the savepoint gone after it."""
+
+
+def _mariadb_code(error: BaseException) -> int | None:
+	"""The number of the database error inside a wrapped exception."""
+	for arg in getattr(error, "args", ()):
+		if isinstance(arg, int):
+			return arg
+		if isinstance(arg, BaseException):
+			found = _mariadb_code(arg)
+			if found is not None:
+				return found
+	return None
+
+
+def _plan(
+	sales_invoice: str,
+	rows: list[str],
+	dunning_type: str,
+	day: date,
+	expected_outstanding=None,
+	expected_level_reached=None,
+	lock: bool = False,
+) -> tuple[frappe._dict | None, levels.Case | None]:
+	"""What make_dunning would do for the case, the one path for it and the preview: the Dunning of the same case and
+	day that exists (then nothing new is made; a draft of it is checked again), or the case to make it for; refusals
+	with their codes for a future date, a draft of the case on another day, a case not due as expected, and
+	concurrent_change where the database cannot show a transaction that read before the lock a Dunning another one
+	made since (MariaDB refuses that locking read); asked again in a new transaction, the call finds it."""
+	if day > getdate():
+		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
+	if lock:
+		frappe.db.get_value(INVOICE, sales_invoice, "name", for_update=True)
+	draft = None
+	try:
+		existing = _existing(sales_invoice, rows, dunning_type, lock=lock)
+	except frappe.QueryDeadlockError as error:
+		if _mariadb_code(error) != CHANGED_SINCE_READ:
+			raise
+		frappe.db.rollback()
+		refuse(levels.CONCURRENT_CODE, levels.CONCURRENT, sales_invoice)
+	for found in existing:
+		if found.posting_date == day and found.docstatus == 1:
+			return found, None
+		if found.docstatus == 0 and found.posting_date != day:
+			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, found.name, found.posting_date)
+		if found.docstatus == 0:
+			draft = found
+	case = _due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
+	return draft, case
 
 
 def _build(sales_invoice: str, rows: list[str], dunning_type: str, day: date):
@@ -445,30 +642,30 @@ def make_dunning(
 	"""Makes the Dunning of the rows at the level due for them, with ERPNext and the Dunning Type; its charges follow
 	from the level when it is validated. The invoice is locked; the level must be the next one due for exactly these
 	rows on the day, which is not after today, and what is outstanding and the level reached must be as expected
-	where given. A second call for the same case and day returns the Dunning the first made; a draft of it is checked
-	again, validated anew and submitted where asked, and a draft of the case of another day is refused. Refusals are
+	where given. A second call for the same case and day returns the Dunning the first made; where submit is asked, a
+	draft of it is checked again, validated anew and submitted (a draft another transaction made after this one began
+	to read cannot be read whole yet and is refused with draft_exists), and a draft of the case of another day is
+	refused. Refusals are
 	DunningRefused with a stable code."""
 	frappe.has_permission(DUNNING, "create", throw=True)
 	if submit:
 		frappe.has_permission(DUNNING, "submit", throw=True)
 	day = getdate(posting_date) if posting_date else getdate()
-	if day > getdate():
-		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
-	frappe.db.get_value(INVOICE, sales_invoice, "name", for_update=True)
 	rows = [row for row in payment_schedules or () if row]
-	for found in _existing(sales_invoice, rows, dunning_type):
-		if found.posting_date == day and found.docstatus == 1:
-			return found.name
-		if found.docstatus == 0 and found.posting_date != day:
-			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, found.name, found.posting_date)
-		if found.docstatus == 0:
-			_due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
-			draft = frappe.get_doc(DUNNING, found.name)
-			draft.save()
-			if submit:
-				draft.submit()
-			return draft.name
-	case = _due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
+	existing, case = _plan(
+		sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached, lock=True
+	)
+	if existing and case is None:
+		return existing.name
+	if existing and not submit:
+		return existing.name
+	if existing:
+		draft = frappe.get_doc(DUNNING, existing.name, for_update=True)
+		if not draft.get("overdue_payments"):
+			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, existing.name, existing.posting_date)
+		draft.save()
+		draft.submit()
+		return draft.name
 	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
 	dunning.insert()
 	if submit:
@@ -477,17 +674,30 @@ def make_dunning(
 
 
 def preview_dunning(
-	sales_invoice: str, payment_schedules: list[str], dunning_type: str, posting_date: date | None = None
+	sales_invoice: str,
+	payment_schedules: list[str],
+	dunning_type: str,
+	posting_date: date | None = None,
+	expected_outstanding: Decimal | None = None,
+	expected_level_reached: int | None = None,
 ) -> dict:
 	"""What the Dunning of the case would claim, without inserting anything: flat sum, interest per period, totals,
-	deadline and why interest cannot be computed, in the currency of the Dunning."""
+	deadline and why interest cannot be computed, in the currency of the Dunning; `existing` names the Dunning of the
+	same case and day that make_dunning would return instead of making one. It refuses what make_dunning refuses, with
+	the same codes, as it takes the same path (_plan) and validates the Dunning it would make."""
 	frappe.has_permission(INVOICE, "read", sales_invoice, throw=True)
 	day = getdate(posting_date) if posting_date else getdate()
 	rows = [row for row in payment_schedules or () if row]
-	case = _due_case(sales_invoice, rows, dunning_type, day)
-	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
-	dunning.run_method("validate")
+	existing, case = _plan(
+		sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached
+	)
+	if case is None:
+		dunning = frappe.get_doc(DUNNING, existing.name)
+	else:
+		dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
+		dunning.run_method("validate")
 	return {
+		"existing": existing.name if existing else None,
 		"currency": dunning.currency,
 		"flat_sum": _decimal(dunning.dunning_fee),
 		"total_interest": _decimal(dunning.total_interest),
@@ -498,25 +708,22 @@ def preview_dunning(
 		"charges_note": dunning.charges_note or None,
 		"letter_title": dunning.letter_title or None,
 		"actions": actions_of(dunning_type),
-		"periods": [
-			{
-				key: row.get(key)
-				for key in (
-					"sales_invoice",
-					"payment_schedule",
-					"from_date",
-					"to_date",
-					"days",
-					"outstanding",
-					"reference_rate",
-					"spread",
-					"rate",
-					"amount",
-					"carried_from",
-				)
-			}
-			for row in dunning.interest_periods
-		],
+		"periods": [_period(row) for row in dunning.interest_periods],
+	}
+
+
+PERIOD_TEXTS = ("sales_invoice", "payment_schedule", "series_title", "carried_from")
+PERIOD_AMOUNTS = ("outstanding", "reference_rate", "spread", "rate", "amount")
+
+
+def _period(row) -> dict:
+	"""An interest period as other apps read it: money and rates as Decimal, as the interfaces page promises."""
+	return {
+		**{key: row.get(key) for key in PERIOD_TEXTS},
+		"from_date": getdate(row.from_date) if row.get("from_date") else None,
+		"to_date": getdate(row.to_date) if row.get("to_date") else None,
+		"days": int(row.get("days") or 0),
+		**{key: _decimal(row.get(key)) for key in PERIOD_AMOUNTS},
 	}
 
 
@@ -853,6 +1060,7 @@ def charge(doc, method: str | None = None) -> None:
 		return
 	documents = {name: frappe.get_doc(INVOICE, name) for name in invoices}
 	notices = {name: consumer and consumer_notice(name) for name in invoices}
+	series_title = reference_rates.printed_title(series, doc.get("language")) if series else None
 	starts: dict = {}
 	problems, notes = [], []
 	last_rate = Decimal(0)
@@ -889,6 +1097,7 @@ def charge(doc, method: str | None = None) -> None:
 					"reference_rate": float(period.reference_rate),
 					"spread": float(period.spread),
 					"rate": float(period.rate),
+					"series_title": series_title,
 					"amount": float(amount),
 				},
 			)
@@ -1424,7 +1633,7 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 	if not selected:
 		frappe.throw(_(levels.NOTHING_SELECTED))
 	created, failed = [], []
-	for case in selected:
+	for index, case in enumerate(selected):
 		frappe.db.savepoint(SAVEPOINT)
 		try:
 			owner = frappe.db.get_value(DUNNING_TYPE, case["dunning_type"], "company")
@@ -1441,9 +1650,39 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 					expected_level_reached=case.get("level_reached"),
 				)
 			)
-		except frappe.ValidationError as error:
+		except frappe.QueryDeadlockError:
+			return _batch_lost(created, failed, selected[index:])
+		except DunningRefused as error:
+			if error.code == levels.CONCURRENT_CODE:
+				return _batch_lost(created, failed, selected[index:])
 			frappe.db.rollback(save_point=SAVEPOINT)
+			failed.append([case["sales_invoice"], error.code, str(error)])
+		except frappe.ValidationError as error:
+			try:
+				frappe.db.rollback(save_point=SAVEPOINT)
+			except Exception:
+				return _batch_lost(created, failed, selected[index:])
 			failed.append([case["sales_invoice"], getattr(error, "code", ""), str(error)])
 		else:
 			frappe.db.release_savepoint(SAVEPOINT)
-	return {"created": created, "failed": failed, "message": _(levels.CREATED).format(len(created))}
+	return {
+		"created": created,
+		"failed": failed,
+		"lost": [],
+		"not_run": [],
+		"message": _(levels.CREATED).format(len(created)),
+	}
+
+
+def _batch_lost(created: list, failed: list, rest: list) -> dict:
+	"""The end of a batch whose transaction the database rolled back (a deadlock, or a case another job made at the same
+	time): the Dunnings made before in it are gone too, so they are named as lost, and the cases not run are named, all
+	to be run again."""
+	frappe.db.rollback()
+	return {
+		"created": [],
+		"failed": failed,
+		"lost": created,
+		"not_run": [[case["sales_invoice"], case["dunning_type"]] for case in rest],
+		"message": _(levels.BATCH_LOST).format(len(created), len(rest)),
+	}

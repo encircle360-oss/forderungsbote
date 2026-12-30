@@ -39,6 +39,7 @@ doc_events = {
 		"after_einvoice_generation": "forderungsbote.direct_debit.write_einvoice_debit",
 	},
 	"Company": {"validate": "forderungsbote.direct_debit.validate_creditor_identifier"},
+	"Mode of Payment": {"validate": "forderungsbote.direct_debit.mark_collected"},
 	"Dunning": {
 		"validate": "forderungsbote.dunning_levels.charge",
 		"before_submit": "forderungsbote.dunning_levels.before_submit",

@@ -19,6 +19,7 @@ from forderungsbote.findings import (
 	INTERNAL_NAME_PRINTED,
 	NO_DISPATCH_RULE,
 	NOT_CARRIED_OVER,
+	SEPA_NOT_COLLECTED,
 	UNKNOWN_DISPATCH_RULE,
 )
 from forderungsbote.patches import mark_individual_customers_as_consumers
@@ -431,6 +432,204 @@ class DispatchRuleTest(data.SiteTestCase):
 			},
 			{None},
 		)
+
+
+def queries(call):
+	"""The number of database queries a call makes, and what it returns."""
+	real = frappe.db.sql
+	count = [0]
+
+	def counting(*args, **kwargs):
+		count[0] += 1
+		return real(*args, **kwargs)
+
+	with mock.patch.object(frappe.db, "sql", side_effect=counting):
+		result = call()
+	return count[0], result
+
+
+class TypesTest(data.SiteTestCase):
+	"""Money and rates cross the interface as Decimal, as the interfaces page promises, never as float."""
+
+	def assert_no_float(self, value, where):
+		if isinstance(value, dict):
+			for key, item in value.items():
+				self.assert_no_float(item, f"{where}.{key}")
+		elif isinstance(value, list | tuple):
+			for index, item in enumerate(value):
+				self.assert_no_float(item, f"{where}[{index}]")
+		else:
+			self.assertNotIsInstance(value, float, where)
+
+	def test_every_function_returns_money_and_rates_as_decimal(self):
+		series()
+		name = level("Muster-Erinnerung", 1, spread=9, fee=5, kind=levels.BUSINESS)
+		invoice = overdue(due=-60)
+		preview = api.preview_dunning(invoice.name, [], name)
+		results = {
+			"preview_dunning": preview,
+			"due_reminders": api.due_reminders(data.COMPANY, include_held=True),
+			"due_reminders of one invoice": api.due_reminders(data.COMPANY, sales_invoice=invoice.name),
+			"dunning_level": api.dunning_level(name),
+			"default_interest": api.default_interest(D(1000), data.days(-30), data.days(0), SERIES, D(9)),
+			"reference_rates": api.reference_rates(SERIES),
+			"reference_rate_on": api.reference_rate_on(SERIES, data.days(0)),
+		}
+		for key, value in results.items():
+			self.assert_no_float(value, key)
+		self.assertTrue(preview["periods"])
+		for period in preview["periods"]:
+			for key in ("outstanding", "reference_rate", "spread", "rate", "amount"):
+				self.assertIsInstance(period[key], D, key)
+		for key in ("flat_sum", "total_interest", "dunning_amount", "grand_total"):
+			self.assertIsInstance(preview[key], D, key)
+
+
+class SeriesTitleTest(data.SiteTestCase):
+	def test_the_base_rate_prints_its_title_in_the_language_of_the_dunning(self):
+		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "de"), germany.BASE_RATE_TITLES["de"])
+		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "en"), germany.BASE_RATE_TITLES["en"])
+		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "fr"), germany.BASE_RATE_TITLES["de"])
+
+	def test_the_interest_periods_carry_the_title_of_the_series_in_the_language_of_the_dunning(self):
+		"""On a series of the test, which knows its rate for every day the test needs, whatever today is."""
+		doc = frappe.get_doc("Reference Interest Rate", series())
+		doc.extend(
+			"printed_titles",
+			[{"language": "de", "title": "Muster-Zins"}, {"language": "en", "title": "sample rate"}],
+		)
+		doc.save()
+		name = level("Muster-Mahnung", 1, spread=9, kind=levels.BUSINESS)
+		preview = api.preview_dunning(overdue(due=-60, language="en").name, [], name)
+		self.assertEqual({row["series_title"] for row in preview["periods"]}, {"sample rate"})
+		german = by_hand(overdue(due=-60, language="de").name, name)
+		self.assertEqual({row.series_title for row in german.interest_periods}, {"Muster-Zins"})
+
+	def test_a_series_without_titles_prints_its_name(self):
+		series()
+		self.assertEqual(api.reference_rate_title(SERIES, "en"), SERIES)
+
+
+class BatchTest(data.SiteTestCase):
+	def test_a_deadlock_ends_the_batch_and_says_what_was_lost_and_must_be_run_again(self):
+		reminder = level("Muster-Erinnerung", 1)
+		cases = [
+			{"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder},
+			{"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder},
+			{"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder},
+		]
+		deadlock = frappe.QueryDeadlockError(Exception(1213, "Deadlock found when trying to get lock"))
+		with mock.patch.object(dunning_levels, "make_dunning", side_effect=["MUSTER-1", deadlock]) as made:
+			result = dunning_levels.create_due_dunnings(data.COMPANY, cases)
+		self.assertEqual(made.call_count, 2)
+		self.assertEqual((result["created"], result["lost"]), ([], ["MUSTER-1"]))
+		self.assertEqual(
+			[row[0] for row in result["not_run"]], [cases[1]["sales_invoice"], cases[2]["sales_invoice"]]
+		)
+		self.assertIn("again", result["message"])
+
+	def test_a_refused_case_lets_the_batch_go_on_and_a_concurrent_dunning_ends_it(self):
+		reminder = level("Muster-Erinnerung", 1)
+		first, second = overdue(), overdue()
+		real = dunning_levels.make_dunning
+		cases = [
+			{"sales_invoice": name, "payment_schedules": [], "dunning_type": reminder}
+			for name in (first.name, second.name)
+		]
+		for code, created, failed in (
+			(levels.ROWS_CODE, 1, [levels.ROWS_CODE]),
+			(levels.CONCURRENT_CODE, 0, []),
+		):
+			refused = dunning_levels.DunningRefused(code)
+			refused.code = code
+
+			def make(sales_invoice, *args, refused=refused, **kwargs):
+				if sales_invoice == first.name:
+					raise refused
+				return real(sales_invoice, *args, **kwargs)
+
+			with self.subTest(code=code), mock.patch.object(dunning_levels, "make_dunning", side_effect=make):
+				result = dunning_levels.create_due_dunnings(data.COMPANY, cases)
+				self.assertEqual(len(result["created"]), created)
+				self.assertEqual([row[1] for row in result["failed"]], failed)
+				if code == levels.CONCURRENT_CODE:
+					self.assertEqual([row[0] for row in result["not_run"]], [first.name, second.name])
+
+
+class IndexTest(data.SiteTestCase):
+	def test_the_overdue_payments_are_indexed_by_invoice_so_that_the_locking_read_covers_one_invoice(self):
+		self.assertTrue(frappe.db.has_index("tabOverdue Payment", dunning_levels.INVOICE_INDEX))
+
+
+class ReportPageTest(data.SiteTestCase):
+	def test_the_report_previews_one_page_of_cases_at_a_time(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		level("Muster-Erinnerung", 1)
+		mine = {overdue().name for _index in range(3)}
+		with mock.patch.object(report, "PAGE_SIZE", 2):
+			pages = [report.execute({"company": data.COMPANY, "page": page})[1] for page in (1, 2, 3)]
+		self.assertEqual([len(page) <= 2 for page in pages], [True, True, True])
+		seen = [row["sales_invoice"] for page in pages for row in page]
+		self.assertEqual(len(seen), len(set(seen)))
+		self.assertTrue(mine <= set(seen))
+
+
+class CollectedTest(data.SiteTestCase):
+	def test_a_mode_the_creditor_collects_itself_is_declared_and_shown_and_a_sepa_mode_implies_it(self):
+		card = data.ensure(
+			"Mode of Payment",
+			"Muster-Kartenzahlung",
+			{"mode_of_payment": "Muster-Kartenzahlung", "type": "General", "collected_by_creditor": 1},
+		)
+		self.assertTrue(api.is_collected_by_creditor(card))
+		self.assertTrue(api.is_collected_by_creditor(data.DEBIT))
+		self.assertFalse(api.is_collected_by_creditor(data.TRANSFER))
+		self.assertFalse(api.is_collected_by_creditor(None))
+		self.assertEqual(frappe.db.get_value("Mode of Payment", data.DEBIT, "collected_by_creditor"), 1)
+		self.assertIn(card, api.collected_by_creditor_modes())
+		self.assertIn(data.DEBIT, api.collected_by_creditor_modes())
+		level("Muster-Erinnerung", 1)
+		by_card = overdue(modes=(card,))
+		by_transfer = overdue()
+		cases = {case["sales_invoice"]: case for case in api.due_reminders(data.COMPANY)}
+		self.assertEqual(
+			(
+				cases[by_card.name]["collected_by_creditor"],
+				cases[by_card.name]["collected_by_sepa_direct_debit"],
+				cases[by_transfer.name]["collected_by_creditor"],
+			),
+			(True, False, False),
+		)
+
+	def test_a_sepa_mode_without_the_mark_is_marked_when_saved_and_listed_until_then(self):
+		frappe.db.set_value("Mode of Payment", data.DEBIT, "collected_by_creditor", 0)
+		found = [finding.values for finding in checks.findings() if finding.code == SEPA_NOT_COLLECTED]
+		self.assertEqual(found, [(data.DEBIT,)])
+		frappe.get_doc("Mode of Payment", data.DEBIT).save()
+		self.assertEqual(frappe.db.get_value("Mode of Payment", data.DEBIT, "collected_by_creditor"), 1)
+
+
+class CostTest(data.SiteTestCase):
+	"""The full scan reads the candidates in a few queries, whatever their number, and the case of one invoice touches
+	only that invoice."""
+
+	INVOICES = 1000
+	FULL_SCAN = 40
+	ONE_CASE = 30
+
+	def test_the_queries_of_the_full_scan_and_of_one_case_are_bounded(self):
+		reminder = level("Muster-Erinnerung", 1)
+		invoices = [overdue(due=-40, amount=100 + index) for index in range(self.INVOICES)]
+		count, cases = queries(lambda: api.due_reminders(data.COMPANY))
+		mine = {case["sales_invoice"] for case in cases if case["dunning_type"] == reminder}
+		self.assertTrue({invoice.name for invoice in invoices} <= mine)
+		self.assertLessEqual(count, self.FULL_SCAN, f"{count} queries for {self.INVOICES} overdue invoices")
+		count, (case,) = queries(lambda: api.due_reminders(data.COMPANY, sales_invoice=invoices[0].name))
+		self.assertEqual((case["sales_invoice"], case["outstanding"]), (invoices[0].name, D(100)))
+		self.assertLessEqual(count, self.ONE_CASE, f"{count} queries for one invoice")
+		count, _found = queries(lambda: dunning_levels._existing(invoices[0].name, [], reminder))
+		self.assertEqual(count, 1)
 
 
 class ConsumerTest(data.SiteTestCase):
@@ -1199,6 +1398,46 @@ class MakeDunningTest(data.SiteTestCase):
 		first = api.make_dunning(invoice.name, [], self.reminder)
 		self.assertEqual(api.make_dunning(invoice.name, [], self.reminder), first)
 
+	def preview_code(self, *args, **kwargs) -> str:
+		count = frappe.db.count("Dunning")
+		with self.assertRaises(DunningRefused) as raised:
+			api.preview_dunning(*args, **kwargs)
+		self.assertEqual(frappe.db.count("Dunning"), count)
+		return raised.exception.code
+
+	def test_the_preview_refuses_what_make_dunning_refuses_with_the_same_codes(self):
+		invoice = overdue(due=-40)
+		self.assertEqual(
+			self.preview_code(invoice.name, [], self.reminder, posting_date=data.days(1)), levels.FUTURE_CODE
+		)
+		self.assertEqual(
+			self.preview_code(invoice.name, [], self.reminder, expected_level_reached=1),
+			levels.LEVEL_CHANGED_CODE,
+		)
+		draft = api.make_dunning(invoice.name, [], self.reminder, posting_date=data.days(-2))
+		for kwargs in ({"posting_date": data.days(-1)}, {}):
+			with self.subTest(**kwargs):
+				self.assertEqual(
+					self.preview_code(invoice.name, [], self.reminder, **kwargs), levels.DRAFT_CODE
+				)
+				self.assertEqual(self.code(invoice.name, [], self.reminder, **kwargs), levels.DRAFT_CODE)
+		self.assertEqual(
+			api.preview_dunning(invoice.name, [], self.reminder, data.days(-2))["existing"], draft
+		)
+		frappe.get_doc("Dunning", draft).submit()
+		earlier = {"posting_date": data.days(-3)}
+		self.assertEqual(
+			self.preview_code(invoice.name, [], self.letter, **earlier),
+			self.code(invoice.name, [], self.letter, **earlier),
+		)
+		other = overdue(due=-40)
+		pay(other.name, 100, day=-2)
+		self.assertEqual(
+			self.preview_code(other.name, [], self.reminder, posting_date=data.days(-3)),
+			levels.BOOKED_AFTER_CODE,
+		)
+		self.assertIsNone(api.preview_dunning(other.name, [], self.reminder)["existing"])
+
 	def test_a_draft_of_the_case_is_checked_again_and_submitted_and_a_draft_of_another_day_is_refused(self):
 		invoice = overdue()
 		draft = api.make_dunning(invoice.name, [], self.reminder)
@@ -1319,6 +1558,12 @@ class PresetsTest(data.SiteTestCase):
 		name = level("Muster-Ohne-Konto", 1, fee=5, income_account=None)
 		self.assertIn(
 			(NO_INCOME_ACCOUNT, (name,)), [(finding.code, finding.values) for finding in checks.findings()]
+		)
+		(found,) = [finding for finding in api.setup_findings() if finding["code"] == NO_INCOME_ACCOUNT]
+		self.assertEqual(found["values"], [name])
+		self.assertEqual(
+			found["text"],
+			f"The level {name} claims interest or a fee but names no income account; a Dunning of it cannot be submitted.",
 		)
 
 

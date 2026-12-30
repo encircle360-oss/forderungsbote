@@ -1,6 +1,7 @@
 """The report Due Reminders: the cases of a company due for a level on a day, with what each Dunning would claim, and
 those held back with the reason, from which a person selects the ones to dun by hand (forderungsbote/dunning_levels.py).
-Only invoices the user may read are listed."""
+Only invoices the user may read are listed. The cases are read in one batched scan; the preview of what each would
+claim builds its Dunning, so the report shows one page of PAGE_SIZE cases at a time."""
 
 import json
 from decimal import Decimal
@@ -10,6 +11,8 @@ from frappe import _
 from frappe.utils import getdate
 
 from forderungsbote import dunning_levels, levels
+
+PAGE_SIZE = 50
 
 
 def columns() -> list[dict]:
@@ -115,8 +118,10 @@ def execute(filters=None):
 	minimum = (
 		Decimal(str(filters.minimum)) if filters.get("minimum") not in (None, "") else dunning_levels.MINIMUM
 	)
+	page = max(int(filters.get("page") or 1), 1)
+	cases = dunning_levels.due_reminders(filters.company, day, minimum, include_held=True)
 	rows = []
-	for case in dunning_levels.due_reminders(filters.company, day, minimum, include_held=True):
+	for case in cases[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]:
 		row = {
 			**case,
 			"outstanding": float(case["outstanding"]),

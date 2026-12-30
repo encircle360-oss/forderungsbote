@@ -36,4 +36,6 @@ Mandates are records a company has to keep. Removing Forderungsbote drops the ta
 
 ## Shared with the print app
 
+This section and the code behind it stay until a release of the print app without its own SEPA parts is out.
+
 While the print app of the family still ships the DocType SEPA Mandate and the field SEPA Mandate of the invoice, Forderungsbote keeps them in its own module, steps aside with its two events where the print app still registers its own of the same name and still has direct-debit settings, and the report Receivables Setup Check says so; where the print app has no such settings any more, Forderungsbote's events run and the report shows the print app's leftover events as an error. The order in which the print app gives them up is on the page [Interfaces](interfaces.md#shared-with-the-print-app).

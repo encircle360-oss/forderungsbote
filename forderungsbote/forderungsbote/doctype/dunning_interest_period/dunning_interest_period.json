@@ -11,6 +11,7 @@
   "to_date",
   "days",
   "outstanding",
+  "series_title",
   "reference_rate",
   "spread",
   "rate",
@@ -61,6 +62,13 @@
    "options": "currency"
   },
   {
+   "fieldname": "series_title",
+   "fieldtype": "Data",
+   "label": "Reference Rate",
+   "read_only": 1,
+   "description": "The printed title of the series of the reference rate in the language of the Dunning."
+  },
+  {
    "fieldname": "reference_rate",
    "fieldtype": "Float",
    "label": "Reference Rate (%)",
@@ -102,7 +110,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Forderungsbote",
  "name": "Dunning Interest Period",

@@ -13,6 +13,7 @@ from forderungsbote.findings import (
 	NO_DISPATCH_RULE,
 	NO_INCOME_ACCOUNT,
 	NOT_CARRIED_OVER,
+	SEPA_NOT_COLLECTED,
 	TEXTS_BY_CODE,
 	UNKNOWN_DISPATCH_RULE,
 	Finding,
@@ -97,6 +98,13 @@ def findings() -> list[Finding]:
 		found += _dispatch_findings(row.name)
 	found += [Finding(NOT_CARRIED_OVER, gap) for gap in takeover_gaps()]
 	found += _internal_name_printed()
+	for name in frappe.get_all(
+		"Mode of Payment",
+		filters={"sepa_direct_debit": 1, "collected_by_creditor": 0},
+		pluck="name",
+		order_by="name",
+	):
+		found.append(Finding(SEPA_NOT_COLLECTED, (name,)))
 	for name in individuals_not_marked():
 		found.append(Finding(INDIVIDUAL_AS_BUSINESS, (name,)))
 	return found

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/sepa.md sha256 8184c00380be234bcb496ef275f494a232950cf1d2bdf9e2c3a33ff04fc37f86 -->
+<!-- translated from docs/en/sepa.md sha256 28dd61ca4598fe14c25d1081a293a3fd722819c49b7140b2a197c043288bc0fa -->
 # SEPA-Lastschrift
 
 [English](../en/sepa.md)
@@ -36,5 +36,7 @@ Wird Forderungsbote auf einer Site installiert, die diese Einstellungen in den B
 Mandate sind Unterlagen, die ein Unternehmen aufbewahren muss. Das Entfernen von Forderungsbote löscht die Tabellen ihres Moduls; es wird deshalb abgelehnt, solange SEPA-Mandate bestehen, deren DocType keine andere installierte App mehr mitbringt, oder Mahnungen mit Zinszeiträumen, und die Meldung nennt ihre Zahl. Um die App trotzdem zu entfernen, exportieren Sie diese Unterlagen und setzen `forderungsbote_remove_records` in der Site-Konfiguration auf 1. Solange eine andere App SEPA Mandate noch mitbringt, gehen DocType und Feld an diese App zurück, und die Mandate bleiben. Die Schritte des Entfernens schreiben nichts fest und ändern keine Tabelle, sodass ein Probelauf nichts löscht.
 
 ## Mit der Druck-App geteilt
+
+Dieser Abschnitt und der Code dahinter bleiben, bis eine Version der Druck-App ohne eigene SEPA-Teile erschienen ist.
 
 Solange die Druck-App der Familie den DocType SEPA Mandate und das Feld SEPA-Mandat der Rechnung noch mitbringt, hält Forderungsbote sie im eigenen Modul, tritt mit ihren beiden Ereignissen zurück, wo die Druck-App ihre eigenen gleichen Namens noch registriert und noch Einstellungen zur Lastschrift hat, und der Bericht „Einrichtungsprüfung“ sagt es; wo die Druck-App keine solchen Einstellungen mehr hat, laufen die Ereignisse von Forderungsbote, und der Bericht zeigt die übrig gebliebenen Ereignisse der Druck-App als Fehler. Die Reihenfolge, in der die Druck-App sie abgibt, steht auf der Seite [Schnittstellen](schnittstellen.md#mit-der-druck-app-geteilt).

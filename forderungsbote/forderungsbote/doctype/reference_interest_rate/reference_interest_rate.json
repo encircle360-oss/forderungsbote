@@ -11,6 +11,7 @@
   "column_break_series",
   "day_count_convention",
   "consumer_spread_limit",
+  "printed_titles",
   "retrieval_section",
   "provider",
   "series_key",
@@ -63,6 +64,13 @@
    "fieldtype": "Float",
    "label": "Highest Spread towards Consumers",
    "description": "The most percentage points above this rate a claim against a consumer may carry, such as 5 for the German base rate. Required once a level for all customers or for consumers uses the series; a Dunning never computes more for a consumer."
+  },
+  {
+   "fieldname": "printed_titles",
+   "fieldtype": "Table",
+   "label": "Printed Titles",
+   "options": "Reference Interest Rate Title",
+   "description": "The title a letter prints for this series, per language; the first row where a language has none, the name of the series where there are none."
   },
   {
    "fieldname": "retrieval_section",
@@ -120,7 +128,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 18:00:00.000000",
+ "modified": "2026-12-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Forderungsbote",
  "name": "Reference Interest Rate",

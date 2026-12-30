@@ -35,7 +35,15 @@ SEPA = {
 			"insert_after": "type",
 			"default": "0",
 			"description": "The company collects instalments with this mode of payment from the customer's account under a SEPA mandate. Every app reads this mark.",
-		}
+		},
+		{
+			"fieldname": "collected_by_creditor",
+			"fieldtype": "Check",
+			"label": "Collected by the Creditor",
+			"insert_after": "sepa_direct_debit",
+			"default": "0",
+			"description": "The company collects payments with this mode itself, such as by card or through a payment service, so no reminder is needed for it. A mode collected by SEPA direct debit is always collected by the creditor.",
+		},
 	],
 }
 

@@ -41,6 +41,7 @@ class CustomFieldsTest(TestCase):
 				"Dunning-payment_deadline",
 				"Dunning-waiver_reason",
 				"Dunning-without_charges",
+				"Mode of Payment-collected_by_creditor",
 				"Mode of Payment-sepa_direct_debit",
 				"Sales Invoice-sepa_mandate",
 			],

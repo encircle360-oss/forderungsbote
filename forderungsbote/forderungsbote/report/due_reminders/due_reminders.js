@@ -12,6 +12,7 @@ frappe.query_reports["Due Reminders"] = {
 		},
 		{ fieldname: "date", label: __("Date"), fieldtype: "Date", default: frappe.datetime.get_today() },
 		{ fieldname: "minimum", label: __("Minimum Outstanding"), fieldtype: "Currency", default: 1 },
+		{ fieldname: "page", label: __("Page"), fieldtype: "Int", default: 1 },
 	],
 	get_datatable_options(options) {
 		return Object.assign(options, { checkboxColumn: true });

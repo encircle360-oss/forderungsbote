@@ -24,6 +24,8 @@ class SeriesPreset:
 	values: tuple[Rate, ...]
 	source: str = ""
 	consumer_spread_limit: Decimal | None = None
+	titles: tuple[tuple[str, str], ...] = ()
+	"""The title a letter prints for the series, per language: (language, title)."""
 
 
 @dataclass(frozen=True, slots=True)
