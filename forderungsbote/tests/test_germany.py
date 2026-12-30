@@ -123,10 +123,17 @@ class GermanLevelsTest(TestCase):
 					self.assertTrue(text.closing)
 
 	def test_the_english_letters_refer_to_the_previous_letter_by_its_printed_title(self):
-		english = {level.number: text.body for level in germany.LEVELS for text in level.texts if text.language == "en"}
+		english = {
+			level.number: text.body
+			for level in germany.LEVELS
+			for text in level.texts
+			if text.language == "en"
+		}
 		self.assertIn("Despite our payment reminder,", english[2])
 		self.assertIn("Despite our reminder,", english[3])
-		self.assertEqual((germany.FINAL_TITLES["de"], germany.FINAL_TITLES["en"]), ("Letzte Mahnung", "Final Reminder"))
+		self.assertEqual(
+			(germany.FINAL_TITLES["de"], germany.FINAL_TITLES["en"]), ("Letzte Mahnung", "Final Reminder")
+		)
 
 	def test_a_consumer_level_stays_within_the_consumer_spread_of_the_base_rate(self):
 		self.assertEqual(germany.BASE_RATE.consumer_spread_limit, 5)

@@ -176,7 +176,7 @@ def _first(salutation_de: str, salutation_en: str, charges_de: str, charges_en: 
 			+ DEADLINE
 			+ ".</p>",
 			CLOSING_EN,
-			"Dunning Letter",
+			"Reminder",
 		),
 	)
 
@@ -197,17 +197,18 @@ def _second(salutation_de: str, salutation_en: str, charges_de: str, charges_en:
 		Text(
 			"en",
 			salutation_en
-			+ "<p>Despite our dunning letter, the amounts below are still open. Please transfer them "
+			+ "<p>Despite our reminder, the amounts below are still open. Please transfer them "
 			+ charges_en
 			+ " by "
 			+ DEADLINE
 			+ ". After that we reserve further steps.</p>",
 			CLOSING_EN,
-			"Second Dunning Letter",
+			"Second Reminder",
 		),
 	)
 
 
+FINAL_TITLES = {"de": "Letzte Mahnung", "en": "Final Reminder"}
 WITH_CHARGES = ("mit den angegebenen Zinsen und Kosten", "with the interest and charges stated")
 WITH_INTEREST = ("mit den angegebenen Zinsen", "with the interest stated")
 FIRST_TEXTS = _first(BUSINESS_DE, BUSINESS_EN, *WITH_CHARGES)
