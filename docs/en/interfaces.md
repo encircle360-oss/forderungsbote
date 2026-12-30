@@ -53,6 +53,8 @@ A part marked "not merged yet" is the agreed contract; its names do not change w
 
 ### Shared with the print app
 
+This part, and the code behind it (`forderungsbote/ownership.py`, `install.take_over_print_settings`, `dunning_levels._print_levels`), stays until a release of the print app without its own SEPA parts is out; do not remove it earlier.
+
 Until the print app of the family gives them up, it ships `SEPA Mandate` and `Sales Invoice.sepa_mandate` too. Forderungsbote sets the module of both to its own on every install and migrate, before Frappe syncs the files of the apps and again after, so that the app that syncs last does not keep them. Before it is removed itself while the print app still ships them, it hands both to the print app's module, and it keeps their records, the custom field, versions and comments.
 
 The print app removes them in this order, in one release:
@@ -146,6 +148,15 @@ Whitelisted for the desk: `forderungsbote.dunning_levels.load_german_presets(com
 
 Forderungsbote creates the Dunning and says, per action of its level, whether it goes automatically or by confirmation and by which dispatch rule (`dunning_actions`, or `dunning_level` before the Dunning exists). The dispatch app sends it by that rule, which owns recipients, template, attachment and sender, and records what was sent; the rules app decides when a Dunning is made and when a confirmed action runs. On a site without a dispatch app, the report "Due Reminders" still creates the Dunnings, the actions name no rule (the setup check says so), and a person sends each Dunning by hand from its form.
 
+## Setup check
+
+| Function | Result |
+|---|---|
+| `forderungsbote.api.setup_findings() -> list[dict]` | The findings of the setup check, as the report Receivables Setup Check lists them: per finding `code` (stable, from `forderungsbote/findings.py`), `values` (list) and `text` (in the language of the session). Needs read on Dunning Type. |
+
 ## Not part of the interface
+
+Only what this page names is part of the interface. `forderungsbote.checks`, `forderungsbote.dunning_levels` (apart from the whitelisted functions named above), names starting with an underscore and the test helpers under `forderungsbote.tests` (such as `tests.data`) are not, and another app's tests do not call them; they call the functions of `forderungsbote.api`.
+
 
 Sending a Dunning, deciding whether to send it and recording the sending belong to other apps: Forderungsbote exposes the actions of a level and makes the Dunning, the sending app sends it, and the automation app decides when.

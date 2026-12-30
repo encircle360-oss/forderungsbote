@@ -1493,9 +1493,7 @@ class PresetsTest(data.SiteTestCase):
 		self.assertEqual(found["values"], [name])
 		self.assertEqual(
 			found["text"],
-			"The level {0} claims interest or a fee but names no income account; a Dunning of it cannot be submitted.".format(
-				name
-			),
+			f"The level {name} claims interest or a fee but names no income account; a Dunning of it cannot be submitted.",
 		)
 
 

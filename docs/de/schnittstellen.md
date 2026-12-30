@@ -1,4 +1,4 @@
-<!-- translated from docs/en/interfaces.md sha256 77a4ef12f6595695cb05f48eaf9ac7cd31785492c3959a82ef7bb91a8178b442 -->
+<!-- translated from docs/en/interfaces.md sha256 c55bd1e394022ae091e68af5242f34696ac6edd6a587d11fef1f32a755e079d0 -->
 # Schnittstellen
 
 [English](../en/interfaces.md)
@@ -53,6 +53,8 @@ Ein Teil mit „noch nicht gemergt“ ist der vereinbarte Vertrag; seine Namen �
 - Beide Ereignisse tun nichts, solange eine andere installierte App eine Methode gleichen Namens für dasselbe Ereignis registriert und noch eigene Einstellungen zur Lastschrift hat (siehe unten); ohne solche Einstellungen findet die Methode jener App nichts zu tun, und die von Forderungsbote läuft. Der Bericht „Einrichtungsprüfung“ nennt beide Zustände, den zweiten als Fehler.
 
 ### Mit der Druck-App geteilt
+
+Dieser Teil und der Code dahinter (`forderungsbote/ownership.py`, `install.take_over_print_settings`, `dunning_levels._print_levels`) bleiben, bis eine Version der Druck-App ohne eigene SEPA-Teile erschienen ist; entfernen Sie sie nicht früher.
 
 Bis die Druck-App der Familie sie abgibt, bringt sie `SEPA Mandate` und `Sales Invoice.sepa_mandate` ebenfalls mit. Forderungsbote setzt das Modul beider bei jeder Installation und Migration auf das eigene, bevor Frappe die Dateien der Apps abgleicht und noch einmal danach, damit die App, die zuletzt abgleicht, sie nicht behält. Bevor sie selbst entfernt wird, während die Druck-App sie noch mitbringt, gibt sie beide an das Modul der Druck-App zurück und behält ihre Datensätze, das Custom Field, Versionen und Kommentare.
 
@@ -147,6 +149,15 @@ Freigegeben für den Desk: `forderungsbote.dunning_levels.load_german_presets(co
 
 Forderungsbote erstellt die Mahnung und sagt je Aktion ihrer Stufe, ob sie automatisch oder nach Bestätigung geht und über welche Versandregel (`dunning_actions`, oder `dunning_level`, bevor die Mahnung besteht). Die Versand-App versendet sie nach dieser Regel, der Empfänger, Vorlage, Anhang und Absender gehören, und hält fest, was versendet wurde; die Regel-App entscheidet, wann eine Mahnung erstellt wird und wann eine bestätigte Aktion läuft. Auf einer Site ohne Versand-App erstellt der Bericht „Fällige Mahnungen“ die Mahnungen trotzdem, die Aktionen nennen keine Regel (die Einrichtungsprüfung sagt es), und eine Person versendet jede Mahnung von Hand aus ihrem Formular.
 
+## Einrichtungsprüfung
+
+| Funktion | Ergebnis |
+|---|---|
+| `forderungsbote.api.setup_findings() -> list[dict]` | Die Befunde der Einrichtungsprüfung, wie der Bericht „Einrichtungsprüfung“ sie listet: je Befund `code` (stabil, aus `forderungsbote/findings.py`), `values` (Liste) und `text` (in der Sprache der Sitzung). Braucht Leserecht auf Mahnarten. |
+
 ## Nicht Teil der Schnittstelle
+
+Nur was diese Seite nennt, gehört zur Schnittstelle. `forderungsbote.checks`, `forderungsbote.dunning_levels` (außer den oben genannten freigegebenen Funktionen), Namen, die mit einem Unterstrich beginnen, und die Test-Hilfen unter `forderungsbote.tests` (etwa `tests.data`) gehören nicht dazu, und die Tests einer anderen App rufen sie nicht auf; sie rufen die Funktionen von `forderungsbote.api`.
+
 
 Eine Mahnung versenden, entscheiden, ob sie versendet wird, und das Versenden festhalten gehört anderen Apps: Forderungsbote zeigt die Aktionen einer Stufe und erstellt die Mahnung, die versendende App versendet sie, und die Automatisierungs-App entscheidet, wann.

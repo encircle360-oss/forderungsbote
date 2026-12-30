@@ -32,6 +32,7 @@ FUNCTIONS = (
 	"reference_rates",
 	"sepa_direct_debit_modes",
 	"sepa_mandate",
+	"setup_findings",
 )
 SERIES = "Reference Interest Rate"
 
@@ -46,6 +47,23 @@ def describe() -> dict:
 		"interface": INTERFACE,
 		"functions": list(FUNCTIONS),
 	}
+
+
+def setup_findings() -> list[dict]:
+	"""The findings of the setup check, as the report Receivables Setup Check lists them: per finding its stable
+	`code`, its `values` and its `text` in the language of the session. Needs read on Dunning Type."""
+	from forderungsbote import checks
+	from forderungsbote.findings import TEXTS_BY_CODE
+
+	frappe.has_permission("Dunning Type", "read", throw=True)
+	return [
+		{
+			"code": finding.code,
+			"values": list(finding.values),
+			"text": frappe._(TEXTS_BY_CODE[finding.code]).format(*finding.values),
+		}
+		for finding in checks.findings()
+	]
 
 
 def is_sepa_direct_debit(mode_of_payment: str | None) -> bool:
