@@ -51,3 +51,64 @@ Receivables Setup Check,Einrichtungsprüfung
 {0} has no IBAN; a SEPA direct debit needs the IBAN of the debited account.,{0} hat keine IBAN; eine SEPA-Lastschrift braucht die IBAN des belasteten Kontos.
 "{0} also handles the event {1} of {2} with its own direct-debit settings, so Forderungsbote leaves that event to it and its mandates and creditor identifier are not used there. Set up direct debit as Forderungsbote documents it and empty the direct-debit setting of {0}, or update {0} so that it gives the event up.","{0} bearbeitet das Ereignis {1} von {2} ebenfalls, mit eigenen Einstellungen zur Lastschrift; Forderungsbote überlässt ihr deshalb dieses Ereignis, und ihre Mandate und Gläubiger-Identifikationsnummer werden dort nicht genutzt. Richten Sie die Lastschrift ein, wie Forderungsbote es beschreibt, und leeren Sie die Lastschrift-Einstellung von {0}, oder aktualisieren Sie {0}, damit sie das Ereignis abgibt."
 "Error: {0} still registers the event {1} of {2} but has no direct-debit settings, so its method does nothing and Forderungsbote handles the event. Update {0} so that it gives the event up.","Fehler: {0} registriert das Ereignis {1} von {2} noch, hat aber keine Einstellungen zur Lastschrift; ihre Methode tut deshalb nichts, und Forderungsbote bearbeitet das Ereignis. Aktualisieren Sie {0}, damit sie das Ereignis abgibt."
+Reference Interest Rate,Referenzzinssatz
+Reference Interest Rate Value,Wert des Referenzzinssatzes
+Reference Rates,Referenzzinssätze
+Title,Titel
+"The name of the series, such as Basiszinssatz § 247 BGB.","Der Name der Reihe, etwa Basiszinssatz § 247 BGB."
+Country,Land
+Issuer,Herausgeber
+"Who publishes the rate, such as a central bank.","Wer den Satz veröffentlicht, etwa eine Zentralbank."
+Day-Count Convention,Zinsmethode
+Actual/365,Actual/365
+Actual/Actual,Actual/Actual
+Actual/360,Actual/360
+Retrieval,Abruf
+Provider,Anbieter
+Where the values come from; the providers registered on this site are offered.,Woher die Werte kommen; angeboten werden die auf dieser Site registrierten Anbieter.
+Series Key,Reihenschlüssel
+"The key of the series at the provider, such as BBIN1.M.DE.BBK.BBKBAS2.EUR.ME.","Der Schlüssel der Reihe beim Anbieter, etwa BBIN1.M.DE.BBK.BBKBAS2.EUR.ME."
+Automatic Retrieval,Automatischer Abruf
+Fetch new values from the provider every day. A value the series holds is never overwritten.,"Neue Werte jeden Tag beim Anbieter abrufen. Ein Wert, den die Reihe hat, wird nie überschrieben."
+Last Successful Check,Letzte erfolgreiche Prüfung
+Values,Werte
+Each value holds from its date until the next one.,Jeder Wert gilt von seinem Datum bis zum nächsten.
+Valid From,Gültig ab
+Rate (%),Satz (%)
+Percent per year.,Prozent pro Jahr.
+Fetch Now,Jetzt abrufen
+{0} could not be fetched ({1}); nothing was changed.,{0} war nicht abrufbar ({1}); nichts wurde geändert.
+Added from {0}: {1}.,Von {0} übernommen: {1}.
+{0} % valid from {1},{0} % gültig ab {1}
+{0} names no value newer than those of the series; nothing was added.,{0} nennt keinen neueren Wert als die der Reihe; nichts wurde ergänzt.
+The automatic retrieval is switched off for {0}. Switch it on and save the series first.,Der automatische Abruf ist für {0} ausgeschaltet. Schalten Sie ihn ein und speichern Sie die Reihe zuerst.
+{0} is no provider of reference interest rates registered on this site.,{0} ist kein auf dieser Site registrierter Anbieter von Referenzzinssätzen.
+The automatic retrieval needs the series key the provider reads.,"Der automatische Abruf braucht den Reihenschlüssel, den der Anbieter liest."
+{0} holds two values valid from {1}.,{0} hat zwei Werte gültig ab {1}.
+"The values of {0} are to be fetched automatically, but no retrieval has succeeded since {1}; the Error Log says why.","Die Werte von {0} sollen automatisch abgerufen werden, aber seit {1} ist kein Abruf gelungen; das Fehlerprotokoll sagt, warum."
+"The values of {0} are to be fetched automatically, but no retrieval has succeeded since it was switched on on {1}; the Error Log says why, and Fetch Now tries at once.","Die Werte von {0} sollen automatisch abgerufen werden, aber seit dem Einschalten am {1} ist kein Abruf gelungen; das Fehlerprotokoll sagt, warum, und „Jetzt abrufen“ versucht es sofort."
+No value of {0} covers {1}; interest for that day cannot be computed.,Kein Wert von {0} deckt den {1} ab; Zinsen für diesen Tag lassen sich nicht berechnen.
+"{0} holds no value valid from {1}, which its provider publishes by then; the newest value is valid from {2}. Until it is entered or fetched, interest after {3} cannot be computed.","{0} hat keinen Wert gültig ab {1}, den ihr Anbieter bis dahin veröffentlicht; der neueste Wert gilt ab {2}. Bis er eingetragen oder abgerufen ist, lassen sich Zinsen nach dem {3} nicht berechnen."
+Reference rate: source not reachable,Referenzzinssatz: Quelle nicht erreichbar
+Reference rate: retrieval refused,Referenzzinssatz: Abruf abgelehnt
+Reference rate: series not updated,Referenzzinssatz: Reihe nicht aktualisiert
+The data interface of the Deutsche Bundesbank did not answer with the series of the base rate but with “{0}”; nothing was changed.,"Die Datenschnittstelle der Deutschen Bundesbank antwortete nicht mit der Reihe des Basiszinssatzes, sondern mit „{0}“; nichts wurde geändert."
+The data interface of the Deutsche Bundesbank holds a value for {0} that is no base rate: “{1}”; nothing was changed.,"Die Datenschnittstelle der Deutschen Bundesbank hat für {0} einen Wert, der kein Basiszinssatz ist: „{1}“; nichts wurde geändert."
+"The data interface of the Deutsche Bundesbank names {0} % for {1}, outside the plausible range from {2} % to {3} %; nothing was changed.","Die Datenschnittstelle der Deutschen Bundesbank nennt {0} % für {1}, außerhalb des plausiblen Bereichs von {2} % bis {3} %; nichts wurde geändert."
+The data interface of the Deutsche Bundesbank names different base rates within the half-year from {0}; nothing was changed.,Die Datenschnittstelle der Deutschen Bundesbank nennt im Halbjahr ab {0} verschiedene Basiszinssätze; nichts wurde geändert.
+The data interface of the Deutsche Bundesbank names {0} without the first month of its half-year; nothing was changed.,Die Datenschnittstelle der Deutschen Bundesbank nennt {0} ohne den ersten Monat seines Halbjahrs; nichts wurde geändert.
+The data interface of the Deutsche Bundesbank holds {0} months instead of at least {1}; nothing was changed.,Die Datenschnittstelle der Deutschen Bundesbank hat {0} Monate statt mindestens {1}; nichts wurde geändert.
+"The provider Deutsche Bundesbank reads only the series {0}, not {1}; nothing was changed.","Der Anbieter Deutsche Bundesbank liest nur die Reihe {0}, nicht {1}; nichts wurde geändert."
+"The Deutsche Bundesbank names a base rate valid from {0}, later than the next half-year from {1}; nothing was changed.","Die Deutsche Bundesbank nennt einen Basiszinssatz gültig ab {0}, später als das nächste Halbjahr ab {1}; nichts wurde geändert."
+The Deutsche Bundesbank names a base rate from {1} but none for the half-year after {0}; nothing was changed.,"Die Deutsche Bundesbank nennt einen Basiszinssatz ab {1}, aber keinen für das Halbjahr nach {0}; nichts wurde geändert."
+The Deutsche Bundesbank names {0} base rates instead of at least {1}; nothing was changed.,Die Deutsche Bundesbank nennt {0} Basiszinssätze statt mindestens {1}; nichts wurde geändert.
+The Deutsche Bundesbank names two base rates for {0}; nothing was changed.,Die Deutsche Bundesbank nennt zwei Basiszinssätze für {0}; nichts wurde geändert.
+The Deutsche Bundesbank names another base rate than the series for {0}; nothing was changed. Compare the values of the series with the rates of the Bundesbank and correct them by hand where they are wrong.,"Die Deutsche Bundesbank nennt für {0} einen anderen Basiszinssatz als die Reihe; nichts wurde geändert. Vergleichen Sie die Werte der Reihe mit den Sätzen der Bundesbank und berichtigen Sie sie von Hand, wo sie falsch sind."
+"The newest base rate of the Deutsche Bundesbank is valid from {0}, before the newest value of the series from {1}; nothing was changed.","Der neueste Basiszinssatz der Deutschen Bundesbank gilt ab {0}, vor dem neuesten Wert der Reihe ab {1}; nichts wurde geändert."
+30E/360,30E/360
+30E/365,30E/365
+For a series without a provider: the last day its newest value is known to hold. Empty: the end of the half-year of the newest value.,"Für eine Reihe ohne Anbieter: der letzte Tag, an dem ihr neuester Wert bekanntermaßen gilt. Leer: das Ende des Halbjahrs des neuesten Werts."
+"How the days of an interest period and of a year are counted: Actual counts the days of the calendar, 30E counts each month as 30 days.","Wie die Tage eines Zinszeitraums und eines Jahres gezählt werden: Actual zählt die Kalendertage, 30E zählt jeden Monat mit 30 Tagen."
+The automatic retrieval of {0} from {1} is switched off; new values come only when they are entered by hand or fetched with Fetch Now.,"Der automatische Abruf von {0} bei {1} ist ausgeschaltet; neue Werte kommen nur, wenn sie von Hand eingetragen oder mit „Jetzt abrufen“ abgerufen werden."
+Valid Until,Gültig bis
+"{0} knows its rate only up to {1}; enter the newer values, or a later Valid Until where the last value still holds, before interest after that day can be computed.","{0} kennt ihren Satz nur bis {1}; tragen Sie die neueren Werte ein oder ein späteres „Gültig bis“, wo der letzte Wert noch gilt, bevor Zinsen nach diesem Tag berechnet werden können."

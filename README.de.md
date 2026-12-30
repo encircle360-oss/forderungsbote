@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 8c6448487694ebb54f263b35b2816fb1893e6490644fc45af339135a74353c10 -->
+<!-- translated from README.md sha256 e8f7393a333a93404ad179709a5c401f38cc4aab24fe0262f9700203ba845e8b -->
 <div align="center">
 
 <img src="forderungsbote/public/images/forderungsbote-logo.svg" alt="Das Zeichen von Forderungsbote: eine Rechnung mit einer Uhr daneben" width="80">
@@ -66,6 +66,7 @@ Forderungsbote setzt nur ERPNext voraus und importiert keine andere App; die App
 
 - [Schnittstellen](docs/de/schnittstellen.md): worauf sich andere Apps verlassen dürfen, mit dem Stand jedes Teils
 - [SEPA-Lastschrift](docs/de/sepa-lastschrift.md): Mandate, Gläubiger-Identifikationsnummer, das Mandat einer Rechnung und die Lastschrift in ihrer E-Rechnung
+- [Referenzzinssatz und Verzugszinsen](docs/de/referenzzinssatz.md): Reihen, der deutsche Basiszinssatz und sein Abruf, Zinsen je Zeitraum, Verzugsbeginn und Pauschale
 - [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung auf `main` kommt
 - [Haftungsausschluss](docs/de/haftungsausschluss.md): ohne Gewähr, keine Rechts- oder Steuerberatung, Verantwortung für jede Forderung
 - [Mitwirken](CONTRIBUTING.md), [Hinweise für Coding-Agenten](AGENTS.md), [Sicherheit](SECURITY.md)
