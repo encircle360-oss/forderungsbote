@@ -34,7 +34,7 @@ Forderungsbote runs what happens to a sales invoice once it is issued and not ye
 
 ## State
 
-**Status: in development, not yet fit for use.** The app installs on a site with ERPNext 16 and shows its workspace with the block "About Forderungsbote". The page [Interfaces](docs/en/schnittstellen.md) lists the contract for SEPA direct debit, the reference interest rate and dunning by level, which the next pull requests build; none of them is merged yet.
+**Status: in development, not yet fit for use.** The app installs on a site with ERPNext 16 and shows its workspace with the block "About Forderungsbote". [SEPA direct debit](docs/en/sepa.md) is built: mandates, the creditor identifier, the mark on the mode of payment, the mandate of each invoice and the direct debit in its e-invoice. The page [Interfaces](docs/en/interfaces.md) lists the contract for the reference interest rate and dunning by level, which follow.
 
 ## Requirements
 
@@ -53,7 +53,7 @@ After that "Forderungsbote" is on the rail of ERPNext; the entry opens its works
 
 ## Working with the sibling apps
 
-Forderungsbote needs only ERPNext and imports no other app; the apps of the family read what it owns through the [interfaces](docs/en/schnittstellen.md) it documents:
+Forderungsbote needs only ERPNext and imports no other app; the apps of the family read what it owns through the [interfaces](docs/en/interfaces.md) it documents:
 
 - **[Briefbote](https://github.com/encircle360-oss/briefbote)** prints invoices and dunning letters; it reads the mandate, the creditor identifier, the interest periods and the payment deadline from Forderungsbote.
 - **[Automatisierungsbote](https://github.com/encircle360-oss/automatisierungsbote)** decides by rules when a due reminder is made and sent; it asks Forderungsbote which cases are due and lets it make the Dunning.
@@ -63,9 +63,10 @@ Forderungsbote needs only ERPNext and imports no other app; the apps of the fami
 
 ## Documentation
 
-- [Interfaces](docs/en/schnittstellen.md): what other apps may rely on, with the state of each part
+- [Interfaces](docs/en/interfaces.md): what other apps may rely on, with the state of each part
+- [SEPA direct debit](docs/en/sepa.md): mandates, creditor identifier, the mandate of an invoice and the direct debit in its e-invoice
 - [Development](docs/en/development.md): tests, linters, translations and how a change reaches `main`
-- [Disclaimer](docs/en/haftungsausschluss.md): no warranty, no legal or tax advice, responsibility for every claim
+- [Disclaimer](docs/en/disclaimer.md): no warranty, no legal or tax advice, responsibility for every claim
 - [Contributing](CONTRIBUTING.md), [Notes for coding agents](AGENTS.md), [Security](SECURITY.md)
 
 ## Contributing and community
@@ -111,7 +112,7 @@ For introduction, setting up levels and texts, operation and training: **hello@e
 
 ## Disclaimer
 
-Forderungsbote is provided without any warranty and, as far as the law allows, without liability (sections 15 and 16 of the [licence](LICENSE)). Forderungsbote is software, not legal or tax advice. Whoever runs it stays responsible for every payment reminder, dunning letter, interest and fee claimed and every direct debit collected with it. It is before 1.0 and not yet in productive use. What this means in detail is on the page [Disclaimer](docs/en/haftungsausschluss.md).
+Forderungsbote is provided without any warranty and, as far as the law allows, without liability (sections 15 and 16 of the [licence](LICENSE)). Forderungsbote is software, not legal or tax advice. Whoever runs it stays responsible for every payment reminder, dunning letter, interest and fee claimed and every direct debit collected with it. It is before 1.0 and not yet in productive use. What this means in detail is on the page [Disclaimer](docs/en/disclaimer.md).
 
 Forderungsbote is not an offer of Frappe Technologies Pvt. Ltd. ERPNext is a trademark of Frappe Technologies Pvt. Ltd. Forderungsbote is not affiliated with it.
 

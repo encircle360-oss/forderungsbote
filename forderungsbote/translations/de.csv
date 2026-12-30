@@ -7,3 +7,47 @@ Documentation,Dokumentation
 Report a Problem,Fehler melden
 Community (Matrix),Community (Matrix)
 Disclaimer,Haftungsausschluss
+SEPA Mandate,SEPA-Mandat
+SEPA Mandates,SEPA-Mandate
+Company,Unternehmen
+Customer,Kunde
+Mandate Reference,Mandatsreferenz
+"Unique for the company, at most 35 characters: letters, digits, spaces and / - ? : ( ) . , ' +","Eindeutig für das Unternehmen, höchstens 35 Zeichen: Buchstaben, Ziffern, Leerzeichen und / - ? : ( ) . , ' +"
+Direct Debit Scheme,Lastschriftverfahren
+SEPA Core Direct Debit,SEPA-Basislastschrift
+SEPA B2B Direct Debit,SEPA-Firmenlastschrift
+Sequence Type,Art des Mandats
+Recurring: the mandate covers every collection until it is revoked. One-Off: it covers a single collection.,"Wiederkehrend: Das Mandat deckt jeden Einzug, bis es widerrufen wird. Einmalig: Es deckt einen einzigen Einzug."
+Recurring,Wiederkehrend
+One-Off,Einmalig
+Date of Signature,Datum der Unterschrift
+Bank Account of the Customer,Bankkonto des Kunden
+IBAN,IBAN
+Default,Standard
+"Of several enabled mandates of the customer for the company, the one an invoice gets when it names none. At most one is the default.","Von mehreren aktiven Mandaten des Kunden für das Unternehmen das, welches eine Rechnung bekommt, die keines nennt. Höchstens eines ist Standard."
+Disabled,Deaktiviert
+An invoice names no disabled mandate. A submitted invoice keeps its mandate.,Eine Rechnung nennt kein deaktiviertes Mandat. Eine gebuchte Rechnung behält ihr Mandat.
+Enabled,Aktiv
+"The SEPA mandate the invoice is collected under when its payment schedule uses a mode of payment collected by SEPA direct debit. A draft without one gets the only enabled mandate of the customer for the company, or the default of several.","Das SEPA-Mandat, unter dem die Rechnung eingezogen wird, wenn ihr Zahlungsplan eine Zahlungsart nutzt, die per SEPA-Lastschrift eingezogen wird. Ein Entwurf ohne Mandat bekommt das einzige aktive Mandat des Kunden für das Unternehmen, von mehreren das Standardmandat."
+SEPA Creditor Identifier,Gläubiger-Identifikationsnummer
+"The identifier under which the company collects SEPA direct debits, such as DE98ZZZ09999999999. Stored without spaces in capitals.","Die Nummer, unter der das Unternehmen SEPA-Lastschriften einzieht, etwa DE98ZZZ09999999999. Gespeichert ohne Leerzeichen in Großbuchstaben."
+Collected by SEPA Direct Debit,Einzug per SEPA-Lastschrift
+The company collects instalments with this mode of payment from the customer's account under a SEPA mandate. Every app reads this mark.,Das Unternehmen zieht Raten mit dieser Zahlungsart unter einem SEPA-Mandat vom Konto des Kunden ein. Jede App liest diese Markierung.
+"The mandate reference {0} does not follow the rule of SEPA: at most 35 characters, letters, digits, spaces and / - ? : ( ) . , ' +, neither beginning nor ending with / and without //.","Die Mandatsreferenz {0} folgt nicht der Regel von SEPA: höchstens 35 Zeichen, Buchstaben, Ziffern, Leerzeichen und / - ? : ( ) . , ' +, weder am Anfang noch am Ende / und ohne //."
+{0} already has the mandate reference {1}.,{0} hat bereits die Mandatsreferenz {1}.
+{0} is no bank account of {1}.,{0} ist kein Bankkonto von {1}.
+{0} already has the default mandate {1} for {2}; take the mark off it first.,{0} hat für {2} bereits das Standardmandat {1}; nehmen Sie dort zuerst die Markierung heraus.
+{0} is no valid SEPA creditor identifier: its structure or its check digits are wrong.,{0} ist keine gültige Gläubiger-Identifikationsnummer: Aufbau oder Prüfziffern stimmen nicht.
+The SEPA mandate {0} is no mandate of {1} for {2}.,Das SEPA-Mandat {0} ist kein Mandat von {1} für {2}.
+The SEPA mandate {0} is disabled.,Das SEPA-Mandat {0} ist deaktiviert.
+Modes of Payment,Zahlungsarten
+Setup,Einrichtung
+Code,Code
+Finding,Befund
+Reports,Berichte
+"The account of the customer the debit is drawn from; the e-invoice carries its IBAN (BT-91), which a SEPA direct debit requires.","Das Konto des Kunden, von dem die Lastschrift eingezogen wird; die E-Rechnung enthält seine IBAN (BT-91), die eine SEPA-Lastschrift verlangt."
+Setup Check,Einrichtungsprüfung
+Receivables Setup Check,Einrichtungsprüfung
+{0} has no IBAN; a SEPA direct debit needs the IBAN of the debited account.,{0} hat keine IBAN; eine SEPA-Lastschrift braucht die IBAN des belasteten Kontos.
+"{0} also handles the event {1} of {2} with its own direct-debit settings, so Forderungsbote leaves that event to it and its mandates and creditor identifier are not used there. Set up direct debit as Forderungsbote documents it and empty the direct-debit setting of {0}, or update {0} so that it gives the event up.","{0} bearbeitet das Ereignis {1} von {2} ebenfalls, mit eigenen Einstellungen zur Lastschrift; Forderungsbote überlässt ihr deshalb dieses Ereignis, und ihre Mandate und Gläubiger-Identifikationsnummer werden dort nicht genutzt. Richten Sie die Lastschrift ein, wie Forderungsbote es beschreibt, und leeren Sie die Lastschrift-Einstellung von {0}, oder aktualisieren Sie {0}, damit sie das Ereignis abgibt."
+"Error: {0} still registers the event {1} of {2} but has no direct-debit settings, so its method does nothing and Forderungsbote handles the event. Update {0} so that it gives the event up.","Fehler: {0} registriert das Ereignis {1} von {2} noch, hat aber keine Einstellungen zur Lastschrift; ihre Methode tut deshalb nichts, und Forderungsbote bearbeitet das Ereignis. Aktualisieren Sie {0}, damit sie das Ereignis abgibt."

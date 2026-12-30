@@ -29,7 +29,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 LONGEST_LABEL = 20
 WORKSPACE_ROLES = {"Accounts Manager", "Accounts User", "Auditor", "System Manager"}
 # The documents of ERPNext the app adds fields to, which its menu leads to beside its own.
-EXTENDED: set[tuple[str, str]] = set()
+EXTENDED = {("DocType", "Mode of Payment")}
 
 
 def read_json(path: Path) -> dict:

@@ -124,10 +124,17 @@ jobs:
 
       - name: Make a site with ERPNext
         working-directory: /home/runner/frappe-bench
+        # eu_einvoice writes the e-invoice into which Forderungsbote writes a SEPA direct debit. The bench gets it at the
+        # release tag the image of a site ships, checked against the commit of the tag; the site installs it only after
+        # the tests without it. drafthorse, the library of eu_einvoice, is in the bench from here on.
         env:
           CI: 'Yes'
+          EU_EINVOICE_TAG: v16.5.0
+          EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
         run: |
           bench get-app erpnext --branch version-16
+          bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
+          test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
           bench get-app forderungsbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
@@ -150,6 +157,15 @@ jobs:
         run: |
           bench --site test_site set-config allow_tests true
           bench --site test_site run-tests --app forderungsbote
+
+      - name: Install eu_einvoice and prove the e-invoice of a debited invoice
+        # forderungsbote/tests/test_einvoice_debit.py: eu_einvoice generates the XML of an invoice collected by SEPA
+        # direct debit with the hook of Forderungsbote in its place; the XML carries code 59, mandate reference,
+        # creditor identifier and the debited account and meets the payment rules eu_einvoice validates with.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site install-app eu_einvoice
+          bench --site test_site run-tests --module forderungsbote.tests.test_einvoice_debit
 
       - name: Remove the app and check the site without it
         working-directory: /home/runner/frappe-bench

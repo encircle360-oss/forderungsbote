@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"fbabout001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Forderungsbote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"fbshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"SEPA Mandates\", \"col\": 12}}, {\"id\": \"fbcard002\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 6}}, {\"id\": \"fbcard003\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 6}}, {\"id\": \"fbspace004\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"fbabout005\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Forderungsbote\", \"col\": 12}}]",
  "creation": "2026-12-29 12:00:00.000000",
  "custom_blocks": [
   {
@@ -16,7 +16,47 @@
  "idx": 0,
  "is_hidden": 0,
  "label": "Forderungsbote",
- "links": [],
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Setup",
+   "link_count": 1,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "icon": "wallet",
+   "is_query_report": 0,
+   "label": "Modes of Payment",
+   "link_count": 0,
+   "link_to": "Mode of Payment",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Reports",
+   "link_count": 1,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "icon": "list-checks",
+   "is_query_report": 1,
+   "label": "Setup Check",
+   "link_count": 0,
+   "link_to": "Receivables Setup Check",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link",
+   "report_ref_doctype": "Company"
+  }
+ ],
  "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Forderungsbote",
@@ -42,7 +82,15 @@
   }
  ],
  "sequence_id": 33.0,
- "shortcuts": [],
+ "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "SEPA Mandates",
+   "link_to": "SEPA Mandate",
+   "type": "DocType"
+  }
+ ],
  "standard": 1,
  "title": "Forderungsbote",
  "type": "Workspace"

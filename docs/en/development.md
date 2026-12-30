@@ -1,6 +1,6 @@
 # Development
 
-[Deutsch](../de/development.md)
+[Deutsch](../de/entwicklung.md)
 
 ## Layout
 

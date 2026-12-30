@@ -10,7 +10,7 @@ Please open an [issue from the templates](https://github.com/encircle360-oss/for
 
 1. **Branch by topic**, such as `reference-rate-provider`.
 2. **Test first.** Each change starts with a test that fails without it, as its own commit before the code. No existing test is weakened or deleted to get green. The modules without Frappe stay at 100 % line and branch coverage.
-3. **One topic per pull request**, with its documentation in English and German, its entry in both changelogs (`CHANGELOG.md`, `CHANGELOG.de.md`) and, where other apps may rely on what it changes, the interfaces page ([docs/en/schnittstellen.md](docs/en/schnittstellen.md)).
+3. **One topic per pull request**, with its documentation in English and German, its entry in both changelogs (`CHANGELOG.md`, `CHANGELOG.de.md`) and, where other apps may rely on what it changes, the interfaces page ([docs/en/interfaces.md](docs/en/interfaces.md)).
 4. **Check locally:** `pytest --cov` and `pre-commit run --all-files` at the root of the repository; whoever changes the Frappe parts also runs `bench --site <site> run-tests --app forderungsbote` or relies on the CI, see [Development](docs/en/development.md).
 5. **Open the pull request.** The template asks for the change and a checklist. The CI must be green.
 6. **Review.** A maintainer reviews every change before it is merged. New DocTypes and custom fields need the maintainer's approval before they are built.
