@@ -9,7 +9,8 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from forderungsbote import about, fields, findings, sepa
+from forderungsbote import about, fields, findings, rates, sepa
+from forderungsbote.presets import bundesbank
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -21,7 +22,13 @@ SCRIPT_TEXT = re.compile(r'__\(\s*"((?:[^"\\]|\\.)*)"')
 # A label of a column of a report: _("...") with a literal in double quotes.
 REPORT_TEXT = re.compile(r'_\(\s*"((?:[^"\\]|\\.)*)"')
 # The tuples of English texts the modules of the server translate with frappe._.
-TEXT_SOURCES: tuple[tuple[str, ...], ...] = (about.TEXTS, sepa.TEXTS, findings.TEXTS)
+TEXT_SOURCES: tuple[tuple[str, ...], ...] = (
+	about.TEXTS,
+	sepa.TEXTS,
+	findings.TEXTS,
+	rates.TEXTS,
+	bundesbank.TEXTS,
+)
 NAME = "Forderungsbote"
 
 

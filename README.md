@@ -34,7 +34,7 @@ Forderungsbote runs what happens to a sales invoice once it is issued and not ye
 
 ## State
 
-**Status: in development, not yet fit for use.** The app installs on a site with ERPNext 16 and shows its workspace with the block "About Forderungsbote". [SEPA direct debit](docs/en/sepa.md) is built: mandates, the creditor identifier, the mark on the mode of payment, the mandate of each invoice and the direct debit in its e-invoice. The page [Interfaces](docs/en/interfaces.md) lists the contract for the reference interest rate and dunning by level, which follow.
+**Status: in development, not yet fit for use.** The app installs on a site with ERPNext 16 and shows its workspace with the block "About Forderungsbote". [SEPA direct debit](docs/en/sepa.md) is built: mandates, the creditor identifier, the mark on the mode of payment, the mandate of each invoice and the direct debit in its e-invoice. The [reference interest rate](docs/en/reference-rates.md) is built: series for the whole site, the German base rate fetched from the Deutsche Bundesbank, and default interest split at every change of the rate. The page [Interfaces](docs/en/schnittstellen.md) lists the contract for dunning by level, which follows.
 
 ## Requirements
 
@@ -65,6 +65,7 @@ Forderungsbote needs only ERPNext and imports no other app; the apps of the fami
 
 - [Interfaces](docs/en/interfaces.md): what other apps may rely on, with the state of each part
 - [SEPA direct debit](docs/en/sepa.md): mandates, creditor identifier, the mandate of an invoice and the direct debit in its e-invoice
+- [Reference interest rate and default interest](docs/en/reference-rates.md): series, the German base rate and its retrieval, interest by period, start of default and flat sum
 - [Development](docs/en/development.md): tests, linters, translations and how a change reaches `main`
 - [Disclaimer](docs/en/disclaimer.md): no warranty, no legal or tax advice, responsibility for every claim
 - [Contributing](CONTRIBUTING.md), [Notes for coding agents](AGENTS.md), [Security](SECURITY.md)

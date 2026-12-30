@@ -1,6 +1,7 @@
 """What installing, migrating and removing the app do beyond what Frappe does with the module.
 
-Installing and migrating make the custom fields of the app (fields.py) or bring them up to date. Installing also takes
+Installing and migrating make the custom fields of the app (fields.py) or bring them up to date, and give the preset
+of the German base rate every value the app ships that it lacks (reference_rates.py). Installing also takes
 over what a site kept for SEPA direct debit in the settings of the print app of the family, Business Document Settings,
 where that table exists: the creditor identifier of each company goes to the company where it has none, and the mode
 of payment named for direct debit is marked as collected by SEPA direct debit. The print app is not imported; its
@@ -11,18 +12,25 @@ the files of the apps and again after, since the app that syncs last would other
 app first hands it back while that app still ships it, and then keeps its records, custom field and history.
 
 Removing the app takes away what it made: Frappe drops the tables of its DocTypes and removes the module with its
-workspace and sidebar; this module removes the custom fields, the rail entry, the block and the history and timeline
-entries of the app's DocTypes."""
+workspace and sidebar; this module removes the custom fields, the rail entry, the block, the history and timeline
+entries of the app's DocTypes and the scheduled job of the retrieval with its log."""
+
+from datetime import date
+from decimal import Decimal
 
 import frappe
+from frappe.utils import flt, getdate
 
-from forderungsbote import fields, ownership
+from forderungsbote import fields, ownership, reference_rates, sepa
 from forderungsbote.about import BLOCK
+from forderungsbote.presets import bundesbank, germany
+from forderungsbote.rates import Rate
 
 APP = "forderungsbote"
 SIDEBAR = "Forderungsbote"
-DOCTYPES = ("SEPA Mandate",)
+DOCTYPES = ("SEPA Mandate", "Reference Interest Rate")
 PRINT_SETTINGS = "Business Document Settings"
+PRINT_BASE_RATES = "Business Document Base Rate"
 
 
 def before_install():
@@ -40,12 +48,14 @@ def before_uninstall():
 def after_install():
 	ownership.take()
 	make_custom_fields()
+	reference_rates.ensure_presets()
 	take_over_print_settings()
 
 
 def after_migrate():
 	ownership.take()
 	make_custom_fields()
+	reference_rates.ensure_presets()
 
 
 def make_custom_fields():
@@ -75,15 +85,51 @@ def take_over_print_settings():
 		for company, identifier in rows:
 			if (
 				identifier
+				and sepa.creditor_identifier_valid(identifier)
 				and frappe.db.exists("Company", company)
 				and not frappe.db.get_value("Company", company, "sepa_creditor_identifier")
 			):
-				frappe.db.set_value("Company", company, "sepa_creditor_identifier", identifier)
+				frappe.db.set_value(
+					"Company",
+					company,
+					"sepa_creditor_identifier",
+					sepa.normalized_creditor_identifier(identifier),
+				)
 	if "direct_debit_mode_of_payment" in columns:
 		modes = frappe.qb.from_(table).select(table.direct_debit_mode_of_payment).distinct().run(pluck=True)
 		for mode in modes:
 			if mode and frappe.db.exists("Mode of Payment", mode):
 				frappe.db.set_value("Mode of Payment", mode, "sepa_direct_debit", 1)
+	take_over_base_rates()
+
+
+def take_over_base_rates():
+	"""The base rates entered in the tables of Business Document Settings, where they exist, into the series of the
+	German base rate: a value for a 1 January or 1 July within the plausible band of the Bundesbank, for a date the
+	series does not hold; a date the companies gave different rates is left out."""
+	if not frappe.db.table_exists(PRINT_BASE_RATES):
+		return
+	if not frappe.db.exists(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE):
+		return
+	table = frappe.qb.DocType(PRINT_BASE_RATES)
+	found: dict[date, set[Decimal]] = {}
+	for day, value in frappe.qb.from_(table).select(table.valid_from, table.rate).run():
+		if not day or value is None:
+			continue
+		day, rate = getdate(day), Decimal(str(flt(value, 4)))
+		if day.day == 1 and day.month in (1, 7) and bundesbank.LOWEST <= rate <= bundesbank.HIGHEST:
+			found.setdefault(day, set()).add(rate)
+	doc = frappe.get_doc(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE)
+	held = {row.valid_from for row in reference_rates.rows_of(doc)}
+	lacking = [
+		Rate(day, next(iter(rates)))
+		for day, rates in sorted(found.items())
+		if day not in held and len(rates) == 1
+	]
+	for row in lacking:
+		doc.append("values", {"valid_from": row.valid_from, "rate": float(row.rate)})
+	if lacking:
+		doc.save(ignore_permissions=True)
 
 
 def after_uninstall():
@@ -103,4 +149,7 @@ def after_uninstall():
 			continue
 		frappe.db.delete("Version", {"ref_doctype": doctype})
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
+	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
+		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
+		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)
 	frappe.clear_cache()

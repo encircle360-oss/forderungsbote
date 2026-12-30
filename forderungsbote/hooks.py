@@ -17,13 +17,14 @@ app_include_icons = ["/assets/forderungsbote/icons/module-icons.svg"]
 # migrate imports it anew each time, and removing the app removes it (install.after_uninstall).
 fixtures = [{"dt": "Custom HTML Block", "filters": [["name", "=", "Über Forderungsbote"]]}]
 
-# The custom fields of the app (fields.py) exist after every install and migrate; installing takes over what the print
-# app of the family kept for SEPA direct debit; removing the app takes away what it made (install.py).
 # Ownership of what the app shares with the print app of the family is taken before Frappe syncs the files of the app
 # and handed back before it is removed (ownership.py).
 before_install = ["forderungsbote.install.before_install"]
 before_migrate = ["forderungsbote.install.before_migrate"]
 before_uninstall = ["forderungsbote.install.before_uninstall"]
+# The custom fields of the app (fields.py) and the preset of the German base rate exist after every install and
+# migrate; installing takes over what the print app of the family kept for SEPA direct debit; removing the app takes
+# away what it made (install.py).
 after_install = ["forderungsbote.install.after_install"]
 after_migrate = ["forderungsbote.install.after_migrate"]
 after_uninstall = ["forderungsbote.install.after_uninstall"]
@@ -37,5 +38,15 @@ doc_events = {
 	},
 	"Company": {"validate": "forderungsbote.direct_debit.validate_creditor_identifier"},
 }
+# The values of the reference interest rates whose automatic retrieval is on, once a day (reference_rates.py).
+scheduler_events = {"daily": ["forderungsbote.reference_rates.daily"]}
+
+# The providers of reference interest rates; other apps may add theirs to this hook (docs/en/interfaces.md).
+forderungsbote_reference_rate_providers = ["forderungsbote.presets.bundesbank.PROVIDER"]
+
+# The presets of the site: series with their values, rules for the start of default and dunning levels. Other apps may
+# add theirs (docs/en/interfaces.md).
+forderungsbote_presets = ["forderungsbote.presets.germany.PRESET"]
+
 # The SEPA mandate of a Sales Invoice is offered from the enabled mandates of its company and customer.
 doctype_js = {"Sales Invoice": "public/js/sales_invoice.js"}
