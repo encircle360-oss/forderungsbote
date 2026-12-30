@@ -7,12 +7,42 @@ from decimal import Decimal
 
 import frappe
 
-from forderungsbote import direct_debit, dunning_levels
+from forderungsbote import __version__, direct_debit, dunning_levels
 from forderungsbote import reference_rates as series_store
 from forderungsbote.presets import germany
 
 GERMAN_BASE_RATE = germany.BASE_RATE_TITLE
+INTERFACE = 1
+FUNCTIONS = (
+	"creditor_identifier",
+	"default_interest",
+	"describe",
+	"due_reminders",
+	"dunning_actions",
+	"dunning_level",
+	"is_sepa_direct_debit",
+	"make_dunning",
+	"payment_deadline",
+	"preview_dunning",
+	"reference_rate_on",
+	"reference_rate_warnings",
+	"reference_rates",
+	"sepa_direct_debit_modes",
+	"sepa_mandate",
+)
 SERIES = "Reference Interest Rate"
+
+
+def describe() -> dict:
+	"""The app, its version, the interface it speaks and the functions of this module, so that another app can check
+	instead of probing signatures. Within one interface number a function or a key of a result may be added, none
+	removed or changed."""
+	return {
+		"app": "forderungsbote",
+		"version": __version__,
+		"interface": INTERFACE,
+		"functions": list(FUNCTIONS),
+	}
 
 
 def is_sepa_direct_debit(mode_of_payment: str | None) -> bool:
@@ -147,5 +177,6 @@ def payment_deadline(dunning: str) -> date | None:
 
 
 def dunning_level(dunning_type: str) -> dict | None:
-	"""The level fields of the Dunning Type with its name and company, or None. Needs read on the Dunning Type."""
+	"""The level fields of the Dunning Type with its name and company and its actions, or None. Needs read on the
+	Dunning Type."""
 	return dunning_levels.dunning_level(dunning_type)

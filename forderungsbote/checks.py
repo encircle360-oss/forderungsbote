@@ -3,13 +3,15 @@
 
 import frappe
 
-from forderungsbote import ownership
-from forderungsbote.dunning_levels import individuals_not_marked
+from forderungsbote import levels, ownership
+from forderungsbote.dunning_levels import ACTION, individuals_not_marked, rule_names
 from forderungsbote.findings import (
 	DUPLICATE_HOOK,
 	IDLE_TWIN,
 	INDIVIDUAL_AS_BUSINESS,
+	NO_DISPATCH_RULE,
 	NO_INCOME_ACCOUNT,
+	UNKNOWN_DISPATCH_RULE,
 	Finding,
 )
 
@@ -17,6 +19,23 @@ TWINS = (
 	("Sales Invoice", "validate", "forderungsbote.direct_debit.set_mandate"),
 	("Sales Invoice", "after_einvoice_generation", "forderungsbote.direct_debit.write_einvoice_debit"),
 )
+
+
+def _dispatch_findings(dunning_type: str) -> list[Finding]:
+	"""A sending action of the level without a dispatch rule, and a rule no app of the site offers for it."""
+	offered = rule_names(dunning_type)
+	found = []
+	for row in frappe.get_all(
+		ACTION,
+		filters={"parenttype": "Dunning Type", "parent": dunning_type, "parentfield": "dunning_actions"},
+		fields=["idx", "action", "dispatch_rule"],
+		order_by="idx asc",
+	):
+		if row.dispatch_rule and (offered is None or row.dispatch_rule not in offered):
+			found.append(Finding(UNKNOWN_DISPATCH_RULE, (dunning_type, row.idx, row.dispatch_rule)))
+		elif not row.dispatch_rule and row.action in levels.SENDING:
+			found.append(Finding(NO_DISPATCH_RULE, (dunning_type, row.idx, row.action)))
+	return found
 
 
 def findings() -> list[Finding]:
@@ -34,6 +53,7 @@ def findings() -> list[Finding]:
 	):
 		if (row.dunning_fee or row.reference_interest_rate) and not row.income_account:
 			found.append(Finding(NO_INCOME_ACCOUNT, (row.name,)))
+		found += _dispatch_findings(row.name)
 	for name in individuals_not_marked():
 		found.append(Finding(INDIVIDUAL_AS_BUSINESS, (name,)))
 	return found

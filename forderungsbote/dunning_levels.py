@@ -30,6 +30,7 @@ OVERDUE_PAYMENT = "Overdue Payment"
 ACTION = "Dunning Type Action"
 NOTICE_HOOK = "forderungsbote_consumer_default_notice"
 CHANNEL_HOOK = "forderungsbote_dispatch_channels"
+RULE_HOOK = "forderungsbote_dispatch_rules"
 LEVEL_FIELDS = (
 	"dunning_level",
 	"customer_kind",
@@ -493,6 +494,7 @@ def preview_dunning(
 		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
 		"interest_problem": dunning.interest_problem or None,
 		"charges_note": dunning.charges_note or None,
+		"actions": actions_of(dunning_type),
 		"periods": [
 			{
 				key: row.get(key)
@@ -898,7 +900,9 @@ def before_submit(doc, method: str | None = None) -> None:
 def validate_type(doc, method: str | None = None) -> None:
 	"""A level keeps the rules of a set of levels: it waits at least one day longer than the level before it gives to
 	pay, and the level after it does the same; a level for all or for consumers uses a series with a highest consumer
-	spread and carries no more than it; each action names a channel an app declares, or none."""
+	spread and carries no more than it; each action names a channel an app declares, or none, and a dispatch rule an
+	app offers for the level, or none; without a provider of rules the rule is not checked here (the setup check reports
+	it)."""
 	if not doc.get("dunning_level"):
 		return
 	this = Level(
@@ -926,6 +930,10 @@ def validate_type(doc, method: str | None = None) -> None:
 	for row in doc.get("dunning_actions") or ():
 		if row.channel and row.channel not in channels:
 			frappe.throw(_(levels.UNKNOWN_CHANNEL).format(row.idx, row.channel))
+	offered = rule_names(doc.name or None)
+	for row in doc.get("dunning_actions") or ():
+		if row.dispatch_rule and offered is not None and row.dispatch_rule not in offered:
+			frappe.throw(_(levels.UNKNOWN_RULE_NAME).format(row.idx, row.dispatch_rule))
 
 
 def consumers_set_by_a_person() -> set[str]:
@@ -1085,6 +1093,44 @@ def set_consumer(doc, method: str | None = None) -> None:
 		doc.consumer = 1
 
 
+def rule_names(dunning_type: str | None = None) -> set[str] | None:
+	"""The names of the dispatch rules the apps of the site offer for a Dunning of the Dunning Type, through the hook
+	forderungsbote_dispatch_rules; None where no app registers a provider."""
+	providers = frappe.get_hooks(RULE_HOOK)
+	if not providers:
+		return None
+	found: set[str] = set()
+	for path in providers:
+		found |= {name for name in frappe.get_attr(path)(dunning_type) or () if name}
+	return found
+
+
+@frappe.whitelist()
+def dispatch_rules(dunning_type: str | None = None) -> list[str]:
+	"""The dispatch rules offered for the Dunning Type, for the field Dispatch Rule; empty without a provider."""
+	return sorted(rule_names(dunning_type) or ())
+
+
+def actions_of(dunning_type: str) -> list[dict]:
+	"""The actions of a level in their order, with the default print format of Dunning where an action names none."""
+	default_format = frappe.get_meta(DUNNING).default_print_format or "Standard"
+	return [
+		{
+			"action": row.action,
+			"channel": row.channel or None,
+			"dispatch_rule": row.dispatch_rule or None,
+			"print_format": row.print_format or default_format,
+			"execution": row.execution or levels.BY_CONFIRMATION,
+		}
+		for row in frappe.get_all(
+			ACTION,
+			filters={"parenttype": DUNNING_TYPE, "parent": dunning_type, "parentfield": "dunning_actions"},
+			fields=["action", "channel", "dispatch_rule", "print_format", "execution"],
+			order_by="idx asc",
+		)
+	]
+
+
 def dunning_actions(dunning: str) -> list[dict]:
 	"""The actions of the level of the Dunning in their order; the default print format of Dunning where an action
 	names none."""
@@ -1092,21 +1138,7 @@ def dunning_actions(dunning: str) -> list[dict]:
 	dunning_type = frappe.db.get_value(DUNNING, dunning, "dunning_type")
 	if not level_of(dunning_type):
 		return []
-	default_format = frappe.get_meta(DUNNING).default_print_format or "Standard"
-	return [
-		{
-			"action": row.action,
-			"channel": row.channel or None,
-			"print_format": row.print_format or default_format,
-			"execution": row.execution or levels.BY_CONFIRMATION,
-		}
-		for row in frappe.get_all(
-			ACTION,
-			filters={"parenttype": DUNNING_TYPE, "parent": dunning_type, "parentfield": "dunning_actions"},
-			fields=["action", "channel", "print_format", "execution"],
-			order_by="idx asc",
-		)
-	]
+	return actions_of(dunning_type)
 
 
 def payment_deadline(dunning: str) -> date | None:
@@ -1121,7 +1153,8 @@ def payment_deadline(dunning: str) -> date | None:
 def dunning_level(dunning_type: str) -> dict | None:
 	if dunning_type and frappe.db.exists(DUNNING_TYPE, dunning_type):
 		frappe.has_permission(DUNNING_TYPE, "read", dunning_type, throw=True)
-	return level_of(dunning_type)
+	level = level_of(dunning_type)
+	return level | {"actions": actions_of(level["dunning_type"])} if level else None
 
 
 @frappe.whitelist()
@@ -1196,11 +1229,33 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 	}
 
 
+def _with_rule(values: dict, rule: str | None) -> dict:
+	"""The values of a preset level with the dispatch rule on its sending actions."""
+	if rule:
+		for action in values["dunning_actions"]:
+			if action["action"] in levels.SENDING:
+				action["dispatch_rule"] = rule
+	return values
+
+
+@frappe.whitelist()
+def german_level_titles() -> list[str]:
+	"""The titles of the levels of the German preset, for the dialog that loads them."""
+	from forderungsbote.presets import germany
+
+	return [level.title for level in germany.LEVELS]
+
+
 @frappe.whitelist(methods=["POST"])
-def load_german_presets(company: str, income_account: str | None = None) -> list[str]:
+def load_german_presets(
+	company: str, income_account: str | None = None, dispatch_rules: str | dict | None = None
+) -> list[str]:
 	"""The levels of the German preset as Dunning Types of the company; a level the company already has by its title
 	stays as it is. A level that charges needs the income account its charges are booked to. Days to pay and texts the
-	print app kept for a level are taken over where its table exists. Returns the names of the Dunning Types."""
+	print app kept for a level are taken over where its table exists. `dispatch_rules` names, per title of a level, the
+	dispatch rule its sending actions use; the preset itself names none, as it cannot know the rules of another app.
+	Returns the names of the Dunning Types."""
+	chosen = json.loads(dispatch_rules) if isinstance(dispatch_rules, str) else dict(dispatch_rules or {})
 	frappe.has_permission(DUNNING_TYPE, "create", throw=True)
 	reference_rates.ensure_presets()
 	preset = next(preset for preset in reference_rates.presets() if preset.name == "Germany")
@@ -1225,7 +1280,10 @@ def load_german_presets(company: str, income_account: str | None = None) -> list
 						"company": company,
 						"income_account": income_account if level.charged else None,
 						"cost_center": cost_center,
-						**_preset_values(level, kept.get(level.number), next_waits.get(level.number)),
+						**_with_rule(
+							_preset_values(level, kept.get(level.number), next_waits.get(level.number)),
+							chosen.get(level.title),
+						),
 					}
 				)
 				.insert()

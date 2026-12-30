@@ -1,4 +1,4 @@
-<!-- translated from docs/en/dunning.md sha256 862c7a5c1bcef786532536173b26f938645c0486e90a72f0e3cc66cec968a68f -->
+<!-- translated from docs/en/dunning.md sha256 b8a146c1bf4784a2e018980b3db4be2a9bfc5bd3903c9cc26629556c418acd58 -->
 # Mahnen nach Stufen
 
 [English](../en/dunning.md)
@@ -15,7 +15,7 @@ Eine Mahnart mit einer Stufennummer ist eine Stufe von Forderungsbote; eine ohne
 - **Referenzzinssatz** und **Aufschlag:** Verzugszinsen zum Satz der Reihe zuzüglich des Aufschlags in Prozentpunkten ([Referenzzinssatz und Verzugszinsen](referenzzinssatz.md)). Ohne Reihe fordert die Stufe keine Zinsen. Eine Stufe für alle Kunden oder für Verbraucher braucht eine Reihe mit „Höchster Aufschlag gegenüber Verbrauchern“ und trägt nicht mehr als diesen (5 Punkte über dem deutschen Basiszinssatz); eine Mahnung rechnet für einen Verbraucher nie mehr.
 - **Verzugsbeginn:** eine Regel der Site oder ihrer Vorlagen.
 - **Pauschale:** Die Mahngebühr gilt als Schadensersatz. Sie wird nur für eine Forderung im Verzug und nie von einem Verbraucher gefordert, und eine spätere Mahnung wiederholt sie nur, soweit sie offen ist: einmal je Rechnung (die Vorgabe) oder einmal je Rate.
-- **Aktionen:** was mit einer Mahnung der Stufe geschieht, der Reihe nach: per E-Mail senden, per Post senden oder an Inkasso übergeben, über einen Kanal, den eine App erklärt, mit einem Druckformat der Mahnung, automatisch oder nach Bestätigung. Ein Inkassounternehmen ist ein Kanal der Versand-App.
+- **Aktionen:** was mit einer Mahnung der Stufe geschieht, der Reihe nach: per E-Mail senden, per Post senden oder an Inkasso übergeben, über einen Kanal, den eine App erklärt, und nach einer Versandregel, die die Versand-App anbietet (ihr gehören Empfänger, Vorlage, Anhang und Absender), mit einem Druckformat der Mahnung, automatisch oder nach Bestätigung. Die deutschen Stufen nennen keine Regel; ihr Ladedialog bietet eine je Stufe an, wo eine Versand-App installiert ist, und der Bericht „Einrichtungsprüfung“ nennt eine Versandaktion ohne Regel. Ein Inkassounternehmen ist ein Kanal der Versand-App.
 
 Die Texte der Schreiben bleiben im Dunning Letter Text der Mahnart von ERPNext. ERPNext bucht Zinsen und Gebühr auf das eine Ertragskonto der Mahnart; eine Stufe, die Kosten fordert, ohne eines, ist ein Befund des Berichts „Einrichtungsprüfung“.
 
