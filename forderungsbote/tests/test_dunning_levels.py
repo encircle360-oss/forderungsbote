@@ -433,6 +433,42 @@ class DispatchRuleTest(data.SiteTestCase):
 		)
 
 
+def queries(call):
+	"""The number of database queries a call makes, and what it returns."""
+	real = frappe.db.sql
+	count = [0]
+
+	def counting(*args, **kwargs):
+		count[0] += 1
+		return real(*args, **kwargs)
+
+	with mock.patch.object(frappe.db, "sql", side_effect=counting):
+		result = call()
+	return count[0], result
+
+
+class CostTest(data.SiteTestCase):
+	"""The full scan reads the candidates in a few queries, whatever their number, and the case of one invoice touches
+	only that invoice."""
+
+	INVOICES = 1000
+	FULL_SCAN = 40
+	ONE_CASE = 30
+
+	def test_the_queries_of_the_full_scan_and_of_one_case_are_bounded(self):
+		reminder = level("Muster-Erinnerung", 1)
+		invoices = [overdue(due=-40, amount=100 + index) for index in range(self.INVOICES)]
+		count, cases = queries(lambda: api.due_reminders(data.COMPANY))
+		mine = {case["sales_invoice"] for case in cases if case["dunning_type"] == reminder}
+		self.assertTrue({invoice.name for invoice in invoices} <= mine)
+		self.assertLessEqual(count, self.FULL_SCAN, f"{count} queries for {self.INVOICES} overdue invoices")
+		count, (case,) = queries(lambda: api.due_reminders(data.COMPANY, sales_invoice=invoices[0].name))
+		self.assertEqual((case["sales_invoice"], case["outstanding"]), (invoices[0].name, D(100)))
+		self.assertLessEqual(count, self.ONE_CASE, f"{count} queries for one invoice")
+		count, _found = queries(lambda: dunning_levels._existing(invoices[0].name, [], reminder))
+		self.assertEqual(count, 1)
+
+
 class ConsumerTest(data.SiteTestCase):
 	def test_a_new_individual_is_a_consumer_until_changed_and_a_company_is_not(self):
 		private = frappe.get_doc(
