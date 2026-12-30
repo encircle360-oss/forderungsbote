@@ -1489,6 +1489,14 @@ class PresetsTest(data.SiteTestCase):
 		self.assertIn(
 			(NO_INCOME_ACCOUNT, (name,)), [(finding.code, finding.values) for finding in checks.findings()]
 		)
+		(found,) = [finding for finding in api.setup_findings() if finding["code"] == NO_INCOME_ACCOUNT]
+		self.assertEqual(found["values"], [name])
+		self.assertEqual(
+			found["text"],
+			"The level {0} claims interest or a fee but names no income account; a Dunning of it cannot be submitted.".format(
+				name
+			),
+		)
 
 
 class SeveralCompaniesTest(data.SiteTestCase):
