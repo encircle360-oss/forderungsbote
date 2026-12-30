@@ -1966,6 +1966,28 @@ class UnsavedFormTest(data.SiteTestCase):
 		self.assertTrue(found["letter_fingerprint"])
 		self.assertFalse(frappe.db.exists("Dunning", {"customer": dunning.customer, "dunning_type": name}))
 
+	def test_the_form_gets_the_new_letter_also_when_its_text_was_edited(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		name = level("Muster-Erinnerung", 1)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie bis zum " + germany.DEADLINE + ".</p>",
+					}
+				]
+			}
+		).save()
+		dunning = create_dunning(overdue(language="de").name)
+		dunning.dunning_type = name
+		dunning.body_text = "<p>Muster-Text von Hand</p>"
+		found = dunning_levels.render_unsaved_letter(frappe.as_json(dunning.as_dict()))
+		self.assertNotIn("Muster-Text von Hand", found["body_text"])
+		self.assertIn(frappe.utils.formatdate(found["payment_deadline"]), found["body_text"])
+
 
 class FirstSaveTest(data.SiteTestCase):
 	def test_an_edit_made_before_the_first_save_is_kept_and_recognised_from_then_on(self):
