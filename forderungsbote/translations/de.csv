@@ -81,7 +81,6 @@ Fetch Now,Jetzt abrufen
 Added from {0}: {1}.,Von {0} übernommen: {1}.
 {0} % valid from {1},{0} % gültig ab {1}
 {0} names no value newer than those of the series; nothing was added.,{0} nennt keinen neueren Wert als die der Reihe; nichts wurde ergänzt.
-The automatic retrieval is switched off for {0}. Switch it on and save the series first.,Der automatische Abruf ist für {0} ausgeschaltet. Schalten Sie ihn ein und speichern Sie die Reihe zuerst.
 {0} is no provider of reference interest rates registered on this site.,{0} ist kein auf dieser Site registrierter Anbieter von Referenzzinssätzen.
 The automatic retrieval needs the series key the provider reads.,"Der automatische Abruf braucht den Reihenschlüssel, den der Anbieter liest."
 {0} holds two values valid from {1}.,{0} hat zwei Werte gültig ab {1}.
@@ -109,6 +108,6 @@ The Deutsche Bundesbank names another base rate than the series for {0}; nothing
 30E/365,30E/365
 For a series without a provider: the last day its newest value is known to hold. Empty: the end of the half-year of the newest value.,"Für eine Reihe ohne Anbieter: der letzte Tag, an dem ihr neuester Wert bekanntermaßen gilt. Leer: das Ende des Halbjahrs des neuesten Werts."
 "How the days of an interest period and of a year are counted: Actual counts the days of the calendar, 30E counts each month as 30 days.","Wie die Tage eines Zinszeitraums und eines Jahres gezählt werden: Actual zählt die Kalendertage, 30E zählt jeden Monat mit 30 Tagen."
-The automatic retrieval of {0} from {1} is switched off; new values come only when they are entered by hand or fetched with Fetch Now.,"Der automatische Abruf von {0} bei {1} ist ausgeschaltet; neue Werte kommen nur, wenn sie von Hand eingetragen oder mit „Jetzt abrufen“ abgerufen werden."
 Valid Until,Gültig bis
 "{0} knows its rate only up to {1}; enter the newer values, or a later Valid Until where the last value still holds, before interest after that day can be computed.","{0} kennt ihren Satz nur bis {1}; tragen Sie die neueren Werte ein oder ein späteres „Gültig bis“, wo der letzte Wert noch gilt, bevor Zinsen nach diesem Tag berechnet werden können."
+The daily retrieval of {0} from {1} is switched off; new values come only when someone enters them or presses Fetch Now.,"Der tägliche Abruf von {0} bei {1} ist ausgeschaltet; neue Werte kommen nur, wenn jemand sie einträgt oder „Jetzt abrufen“ drückt."

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/interfaces.md sha256 bab8463fe4603a1fb5960f1105b4ab7043406c747977b95988357d4f677c4448 -->
+<!-- translated from docs/en/interfaces.md sha256 bc7ba2db376fd3f45cc01cdc9170b2683ff49898033020f0b08978256861e219 -->
 <!-- translated from docs/en/interfaces.md sha256 51a416749126a347f0f650a508dce153606d29d5b8cc085f7d17c0e65ed2250b -->
 # Schnittstellen
 
@@ -85,7 +85,7 @@ Reine Funktionen ohne Frappe, die eine andere App ebenfalls erst nach der Prüfu
 ### Aufträge und Schaltflächen
 
 - Planer `daily`: `forderungsbote.reference_rates.daily` ruft jede Reihe ab, deren automatischer Abruf eingeschaltet ist, eine Anfrage je Anbieter und Reihe.
-- Freigegeben `forderungsbote.reference_rates.fetch_now(series: str)` (POST, braucht Schreibrecht auf die Reihe): dasselbe für eine Reihe, mit dem Ergebnis als `{"result", "message"}`.
+- Freigegeben `forderungsbote.reference_rates.fetch_now(series: str)` (POST, braucht Schreibrecht auf die Reihe): dasselbe für eine Reihe, auch während ihr automatischer Abruf aus ist, mit dem Ergebnis als `{"result", "message"}`.
 
 ## Mahnen nach Stufen
 

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reference-rates.md sha256 11ed28297cacf54a7aaef3f763e6f1a4f8a6e89c3c85e68b85d330104ead1caf -->
+<!-- translated from docs/en/reference-rates.md sha256 c027c49abc070b9f266dc3b626cfce0e16a9ee1a66963590f08a0d98fa4a47c9 -->
 # Referenzzinssatz und Verzugszinsen
 
 [English](../en/reference-rates.md)
@@ -26,7 +26,7 @@ Wird Forderungsbote auf einer Site installiert, die Basiszinssätze von Hand in 
 
 ## Abruf
 
-Der automatische Abruf ist nach der Installation ausgeschaltet, damit die Site ohne Zustimmung keine Anfrage sendet, und die Reihe warnt, solange er aus ist. Eingeschaltet ruft ein täglicher Auftrag die Werte jeder Reihe bei ihrem Anbieter ab, eine Anfrage je Anbieter und Reihenschlüssel, und „Jetzt abrufen“ tut dasselbe sofort und sagt, was geschah. Ein Anbieter entscheidet, welche abgerufenen Werte eine Reihe übernimmt; bei der Bundesbank nur die Halbjahre nach dem neuesten gespeicherten Wert, eines nach dem anderen, bis zum Halbjahr nach heute, und nur, wo die Antwort mit jedem Wert der Reihe übereinstimmt. Eine Reihe wird nie überschrieben: Eine Antwort, die ihr widerspricht, nicht sicher lesbar oder nicht abrufbar ist, ändert nichts und kommt ins Fehlerprotokoll.
+Der automatische Abruf ist nach der Installation ausgeschaltet, damit die Site ohne Zustimmung keine Anfrage sendet, und die Reihe warnt, solange er aus ist. Eingeschaltet ruft ein täglicher Auftrag die Werte jeder Reihe bei ihrem Anbieter ab, eine Anfrage je Anbieter und Reihenschlüssel. „Jetzt abrufen“ tut dasselbe sofort für eine Reihe, auch während der automatische Abruf aus ist, und sagt, was geschah; wer es drückt, stimmt dieser einen Anfrage zu. Ein Anbieter entscheidet, welche abgerufenen Werte eine Reihe übernimmt; bei der Bundesbank nur die Halbjahre nach dem neuesten gespeicherten Wert, eines nach dem anderen, bis zum Halbjahr nach heute, und nur, wo die Antwort mit jedem Wert der Reihe übereinstimmt. Eine Reihe wird nie überschrieben: Eine Antwort, die ihr widerspricht, nicht sicher lesbar oder nicht abrufbar ist, ändert nichts und kommt ins Fehlerprotokoll.
 
 ## Warnungen
 

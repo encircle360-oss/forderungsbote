@@ -25,7 +25,7 @@ Installing Forderungsbote on a site that kept base rates by hand in the print ap
 
 ## Retrieval
 
-The automatic retrieval is off after installing, so that the site sends no request without consent, and the series warns while it is off. Switched on, a daily job fetches the values of each series from its provider, one request per provider and series key, and Fetch Now does the same at once and says what happened. A provider decides which fetched values a series takes; for the Bundesbank only the half-years after the newest stored value, one after the other, up to the half-year after today, and only where the answer agrees with every value the series holds. A series is never overwritten: an answer that contradicts it, cannot be read safely or cannot be fetched changes nothing and is written to the Error Log.
+The automatic retrieval is off after installing, so that the site sends no request without consent, and the series warns while it is off. Switched on, a daily job fetches the values of each series from its provider, one request per provider and series key. Fetch Now does the same at once for one series, also while the automatic retrieval is off, and says what happened; the person pressing it consents to that one request. A provider decides which fetched values a series takes; for the Bundesbank only the half-years after the newest stored value, one after the other, up to the half-year after today, and only where the answer agrees with every value the series holds. A series is never overwritten: an answer that contradicts it, cannot be read safely or cannot be fetched changes nothing and is written to the Error Log.
 
 ## Warnings
 

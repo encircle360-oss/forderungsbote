@@ -83,7 +83,7 @@ Pure functions without Frappe, which another app may also import only after the 
 ### Jobs and buttons
 
 - Scheduler `daily`: `forderungsbote.reference_rates.daily` fetches every series whose automatic retrieval is on, one request per provider and series.
-- Whitelisted `forderungsbote.reference_rates.fetch_now(series: str)` (POST, needs write on the series): the same for one series, with what happened as `{"result", "message"}`.
+- Whitelisted `forderungsbote.reference_rates.fetch_now(series: str)` (POST, needs write on the series): the same for one series, also while its automatic retrieval is off, with what happened as `{"result", "message"}`.
 
 ## Dunning by level
 

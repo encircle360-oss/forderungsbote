@@ -18,7 +18,7 @@ frappe.ui.form.on("Reference Interest Rate", {
 				frm.dashboard.add_comment(warning, "yellow", true);
 			}
 		});
-		if (frm.doc.automatic_retrieval && frm.doc.provider) {
+		if (frm.doc.provider) {
 			frm.add_custom_button(__("Fetch Now"), () => {
 				frappe.call({
 					method: "forderungsbote.reference_rates.fetch_now",

@@ -75,7 +75,6 @@ UNREACHABLE = "{0} could not be fetched ({1}); nothing was changed."
 ADDED_ROWS = "Added from {0}: {1}."
 ADDED_ROW = "{0} % valid from {1}"
 NOTHING_NEWER = "{0} names no value newer than those of the series; nothing was added."
-SWITCHED_OFF = "The automatic retrieval is switched off for {0}. Switch it on and save the series first."
 UNKNOWN_PROVIDER = "{0} is no provider of reference interest rates registered on this site."
 NO_SERIES_KEY = "The automatic retrieval needs the series key the provider reads."
 TWICE_IN_SERIES = "{0} holds two values valid from {1}."
@@ -84,7 +83,7 @@ OVERDUE_NEVER = "The values of {0} are to be fetched automatically, but no retri
 NO_VALUE_TODAY = "No value of {0} covers {1}; interest for that day cannot be computed."
 MISSING = "{0} holds no value valid from {1}, which its provider publishes by then; the newest value is valid from {2}. Until it is entered or fetched, interest after {3} cannot be computed."
 NOT_KNOWN_AFTER = "{0} knows its rate only up to {1}; enter the newer values, or a later Valid Until where the last value still holds, before interest after that day can be computed."
-RETRIEVAL_OFF = "The automatic retrieval of {0} from {1} is switched off; new values come only when they are entered by hand or fetched with Fetch Now."
+RETRIEVAL_OFF = "The daily retrieval of {0} from {1} is switched off; new values come only when someone enters them or presses Fetch Now."
 TITLE_UNREACHABLE = "Reference rate: source not reachable"
 TITLE_REFUSED = "Reference rate: retrieval refused"
 TITLE_NOT_SAVED = "Reference rate: series not updated"
@@ -93,7 +92,6 @@ TEXTS = (
 	ADDED_ROWS,
 	ADDED_ROW,
 	NOTHING_NEWER,
-	SWITCHED_OFF,
 	UNKNOWN_PROVIDER,
 	NO_SERIES_KEY,
 	TWICE_IN_SERIES,

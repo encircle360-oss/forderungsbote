@@ -182,13 +182,11 @@ def daily() -> None:
 
 @frappe.whitelist(methods=["POST"])
 def fetch_now(series: str) -> dict:
-	"""The retrieval of the daily job for one series, for the button "Fetch Now": what happened, in the words of the
-	user."""
+	"""The retrieval of the daily job for one series, for the button "Fetch Now", also while the automatic retrieval is
+	off: the person pressing it consents to the one request. What happened, in the words of the user."""
 	doc = frappe.get_doc(DOCTYPE, series)
 	doc.check_permission("write")
 	provider = providers().get(doc.provider)
-	if not doc.get(SWITCH):
-		frappe.throw(_(rates.SWITCHED_OFF).format(doc.title))
 	if provider is None:
 		frappe.throw(_(rates.UNKNOWN_PROVIDER).format(doc.provider or ""))
 	fetched, result, message = read(provider, doc.series_key)
