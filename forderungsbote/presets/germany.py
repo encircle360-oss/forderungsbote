@@ -106,6 +106,10 @@ def _reminder_or_30_days(
 
 REMINDER_OR_30_DAYS = Rule("First Reminder or 30 Days After Due Date and Receipt", _reminder_or_30_days)
 
+BASE_RATE_TITLES = {
+	"de": "Basiszinssatz nach § 247 BGB",
+	"en": "base rate under section 247 of the German Civil Code",
+}
 BASE_RATE = SeriesPreset(
 	title=BASE_RATE_TITLE,
 	country="Germany",
@@ -116,6 +120,7 @@ BASE_RATE = SeriesPreset(
 	values=PUBLISHED,
 	source=SERIES_SOURCE,
 	consumer_spread_limit=Decimal(5),
+	titles=tuple(BASE_RATE_TITLES.items()),
 )
 
 DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) | e }}"

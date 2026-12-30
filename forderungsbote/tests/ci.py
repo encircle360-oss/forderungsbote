@@ -17,6 +17,7 @@ DOCTYPES = (
 	"SEPA Mandate",
 	"Reference Interest Rate",
 	"Reference Interest Rate Value",
+	"Reference Interest Rate Title",
 	"Dunning Type Action",
 	"Dunning Interest Period",
 	"Dunning Charges Not Carried",

@@ -669,7 +669,7 @@ def preview_dunning(
 	}
 
 
-PERIOD_TEXTS = ("sales_invoice", "payment_schedule", "carried_from")
+PERIOD_TEXTS = ("sales_invoice", "payment_schedule", "series_title", "carried_from")
 PERIOD_AMOUNTS = ("outstanding", "reference_rate", "spread", "rate", "amount")
 
 
@@ -1017,6 +1017,7 @@ def charge(doc, method: str | None = None) -> None:
 		return
 	documents = {name: frappe.get_doc(INVOICE, name) for name in invoices}
 	notices = {name: consumer and consumer_notice(name) for name in invoices}
+	series_title = reference_rates.printed_title(series, doc.get("language")) if series else None
 	starts: dict = {}
 	problems, notes = [], []
 	last_rate = Decimal(0)
@@ -1053,6 +1054,7 @@ def charge(doc, method: str | None = None) -> None:
 					"reference_rate": float(period.reference_rate),
 					"spread": float(period.spread),
 					"rate": float(period.rate),
+					"series_title": series_title,
 					"amount": float(amount),
 				},
 			)

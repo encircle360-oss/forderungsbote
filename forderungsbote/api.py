@@ -27,6 +27,7 @@ FUNCTIONS = (
 	"payment_deadline",
 	"preview_dunning",
 	"reference_rate_on",
+	"reference_rate_title",
 	"reference_rate_warnings",
 	"reference_rates",
 	"sepa_direct_debit_modes",
@@ -131,6 +132,13 @@ def default_interest(
 		}
 		for period in found
 	]
+
+
+def reference_rate_title(series: str, language: str | None = None) -> str:
+	"""The title a letter prints for the series in the language (the first title where it has none, the name of the
+	series where it has none at all). Needs read on the series."""
+	_can_read(series)
+	return series_store.printed_title(series, language)
 
 
 def reference_rate_warnings(series: str) -> list[str]:

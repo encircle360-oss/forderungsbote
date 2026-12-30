@@ -75,8 +75,8 @@ def rules() -> list:
 
 
 def ensure_series(series) -> None:
-	"""A series of a preset with every value it ships that the series lacks, and its highest consumer spread where the
-	series has none; a value it holds stays as it is."""
+	"""A series of a preset with every value it ships that the series lacks, and its highest consumer spread and its
+	printed titles where the series has none; a value it holds stays as it is."""
 	if not frappe.db.exists(DOCTYPE, series.title):
 		frappe.get_doc(
 			{
@@ -88,6 +88,9 @@ def ensure_series(series) -> None:
 				"series_key": series.series_key,
 				"day_count_convention": series.day_count,
 				"consumer_spread_limit": float(series.consumer_spread_limit or 0),
+				"printed_titles": [
+					{"language": language, "title": title} for language, title in series.titles
+				],
 				"values": [{"valid_from": row.valid_from, "rate": float(row.rate)} for row in series.values],
 			}
 		).insert(ignore_permissions=True)
@@ -95,12 +98,28 @@ def ensure_series(series) -> None:
 	doc = frappe.get_doc(DOCTYPE, series.title)
 	lacking = rates.lacking(rows_of(doc), series.values)
 	limit = not doc.get("consumer_spread_limit") and series.consumer_spread_limit
-	if lacking or limit:
+	titles = not doc.get("printed_titles") and series.titles
+	if lacking or limit or titles:
 		for row in lacking:
 			doc.append("values", {"valid_from": row.valid_from, "rate": float(row.rate)})
 		if limit:
 			doc.consumer_spread_limit = float(series.consumer_spread_limit)
+		for language, title in titles or ():
+			if frappe.db.exists("Language", language):
+				doc.append("printed_titles", {"language": language, "title": title})
 		doc.save(ignore_permissions=True)
+
+
+def printed_title(series: str, language: str | None) -> str:
+	"""The title a letter prints for the series in the language: the row of the language, the first row where it has
+	none, the name of the series where there are none."""
+	rows = frappe.get_all(
+		"Reference Interest Rate Title",
+		filters={"parent": series, "parenttype": DOCTYPE},
+		fields=["language", "title"],
+		order_by="idx asc",
+	)
+	return next((row.title for row in rows if row.language == language), rows[0].title if rows else series)
 
 
 def ensure_presets() -> None:
