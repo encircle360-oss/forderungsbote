@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7a36105b20f63e746303dfdb79143104f860b6e6393fa5629db123dae6264d60 -->
+<!-- translated from CHANGELOG.md sha256 d4f52920a91c265bccf2e47902f05388ca09d372611f332f3d049d48547a90a7 -->
 <!-- translated from CHANGELOG.md sha256 c81513acc0b4b78bb6a1fa85698cb5283c204bf043228b17d8bc22cddfedfc5c -->
 # Änderungen
 
@@ -6,7 +6,7 @@
 
 Alle nennenswerten Änderungen an Forderungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-30
 
 ### Hinzugefügt
 
