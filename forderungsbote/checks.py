@@ -9,6 +9,7 @@ from forderungsbote.dunning_levels import (
 	defaults_without_level,
 	individuals_not_marked,
 	rule_names,
+	same_words,
 	takeover_gaps,
 )
 from forderungsbote.findings import (
@@ -20,6 +21,7 @@ from forderungsbote.findings import (
 	NO_DISPATCH_RULE,
 	NO_INCOME_ACCOUNT,
 	NOT_CARRIED_OVER,
+	SAME_WORDS,
 	SEPA_NOT_COLLECTED,
 	TEXTS_BY_CODE,
 	UNKNOWN_DISPATCH_RULE,
@@ -56,10 +58,14 @@ def translated_values() -> frozenset[str]:
 
 def finding_text(finding: Finding) -> str:
 	"""The sentence of a finding in the language of the session, with the app's own words among its values translated."""
+	from forderungsbote.dunning_levels import language_name
+
 	words = translated_values()
 	values = [
 		frappe._(value) if isinstance(value, str) and value in words else value for value in finding.values
 	]
+	if finding.code == SAME_WORDS:
+		values = [values[0], language_name(values[1]), language_name(values[2])]
 	return frappe._(TEXTS_BY_CODE[finding.code]).format(*values)
 
 
@@ -121,6 +127,7 @@ def findings() -> list[Finding]:
 	found += [Finding(NOT_CARRIED_OVER, gap) for gap in takeover_gaps()]
 	found += _internal_name_printed()
 	found += [Finding(DEFAULT_WITHOUT_LEVEL, (row.company, row.name)) for row in defaults_without_level()]
+	found += [Finding(SAME_WORDS, values) for values in same_words()]
 	for name in frappe.get_all(
 		"Mode of Payment",
 		filters={"sepa_direct_debit": 1, "collected_by_creditor": 0},

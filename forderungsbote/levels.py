@@ -53,6 +53,9 @@ LEVEL_CHANGED_CODE = "level_changed"
 FUTURE_CODE = "future_date"
 RATE_UNKNOWN_CODE = "rate_unknown"
 DRAFT_CODE = "draft_exists"
+DRAFT_EDITED_CODE = "draft_edited"
+DRAFT_OLD_CODE = "draft_other_date"
+LETTER_INCOMPLETE_CODE = "letter_incomplete"
 LETTER_OUTDATED_CODE = "letter_outdated"
 CONCURRENT_CODE = "concurrent_change"
 UNKNOWN_RULE_CODE = "unknown_rule"
@@ -69,6 +72,9 @@ CODES = (
 	FUTURE_CODE,
 	RATE_UNKNOWN_CODE,
 	DRAFT_CODE,
+	DRAFT_EDITED_CODE,
+	DRAFT_OLD_CODE,
+	LETTER_INCOMPLETE_CODE,
 	LETTER_OUTDATED_CODE,
 	CONCURRENT_CODE,
 	UNKNOWN_RULE_CODE,
@@ -99,10 +105,23 @@ PARTS = ("level", "days to pay", "text", "title")
 """The parts of a print-app level the take-over names, translated where a sentence shows them."""
 TAKEOVER_TITLE = "Taken over from the print app"
 KEPT_IN_ONE_LANGUAGE = "Level {0}: the print app's own {1} \"{2}\" is taken over into the letters in {3}; the letters in {4} keep the preset's."
-LETTER_KEPT = "What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again."
-LETTER_OUTDATED = "The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again."
+LETTER_KEPT = "What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Text Checked, or replace it with Create Letter Again."
+LETTER_OUTDATED = "The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Text Checked, or replace it with Create Letter Again."
 LETTER_CHECKED_NOTE = "Confirmed the hand-edited letter text against the changed claim."
 NOT_A_DRAFT = "{0} is not a draft; only the letter of a draft can be rendered again."
+ERPNEXT_LABELS = ("Superseded By",)
+"""Labels of ERPNext's own fields the app shows, with German rows in its translations."""
+REFUSED_TITLE = "Dunning Refused"
+DRAFT_EDITED = "The letter text of the draft {0} was edited by hand; open it, check it and submit it there."
+DRAFT_STATE = "Draft exists: {0}"
+DRAFT_OLD = "Draft of {0} ({1}): please check it and submit it yourself, or delete it so that the case is computed anew."
+LETTER_INCOMPLETE = (
+	"The letter text lacks {0}, which its level prints; create the letter again, or write the value as the document "
+	"shows it (a date in the document's date format; another form is not recognised) before submitting."
+)
+CREATED_AND_LEFT = "Created: {0}."
+LEFT_UNCHANGED = "Already there and left unchanged: {0}."
+RESET_DONE = "Letter texts set anew from the preset ({0}): {1}."
 CONCURRENT = "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
 UNKNOWN_RULE = "The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type."
@@ -164,6 +183,15 @@ TEXTS = (
 	NEEDS_INCOME_ACCOUNT,
 	DRAFT_EXISTS,
 	CONCURRENT,
+	REFUSED_TITLE,
+	*ERPNEXT_LABELS,
+	DRAFT_EDITED,
+	DRAFT_STATE,
+	DRAFT_OLD,
+	LETTER_INCOMPLETE,
+	CREATED_AND_LEFT,
+	LEFT_UNCHANGED,
+	RESET_DONE,
 	LETTER_KEPT,
 	LETTER_OUTDATED,
 	NOT_A_DRAFT,

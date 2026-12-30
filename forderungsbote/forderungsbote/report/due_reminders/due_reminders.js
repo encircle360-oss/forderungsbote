@@ -28,14 +28,17 @@ frappe.query_reports["Due Reminders"] = {
 				return;
 			}
 			const customers = new Set(checked.map((row) => row.customer)).size;
-			const sums = {};
-			for (const row of checked) {
-				const currency = row.dunning_currency || row.currency;
-				sums[currency] = (sums[currency] || 0) + (row.grand_total || 0);
-			}
-			const total = Object.entries(sums)
-				.map(([currency, sum]) => format_currency(sum, currency))
-				.join(" + ");
+			const total_of = (rows) => {
+				const sums = {};
+				for (const row of rows) {
+					const currency = row.dunning_currency || row.currency;
+					sums[currency] = (sums[currency] || 0) + (row.grand_total || 0);
+				}
+				return Object.entries(sums)
+					.map(([currency, sum]) => format_currency(sum, currency))
+					.join(" + ");
+			};
+			const total = total_of(checked);
 			const question =
 				checked.length === 1
 					? __("Create and submit 1 Dunning for 1 customer, claiming {0} in total?", [
@@ -46,14 +49,49 @@ frappe.query_reports["Due Reminders"] = {
 							customers,
 							total,
 						]);
-			frappe.confirm(question, () => create(checked));
+			const drafts = checked.filter((row) => row.draft);
+			if (!drafts.length) {
+				frappe.confirm(question, () => create(checked, false));
+				return;
+			}
+			const listed = drafts
+				.map(
+					(row) =>
+						`${frappe.utils.get_form_link("Dunning", row.draft, true)}: ${frappe.datetime.str_to_user(
+							row.draft_date
+						)}, ${format_currency(row.grand_total || 0, row.dunning_currency || row.currency)}`
+				)
+				.join("<br>");
+			const links = `${listed}<br>${__(
+				"The total includes the drafts ({0}); without the tick they are not submitted.",
+				[total_of(drafts)]
+			)}`;
+			const dialog = new frappe.ui.Dialog({
+				title: __("Create and Submit Dunnings"),
+				fields: [
+					{ fieldtype: "HTML", fieldname: "question", options: `<p>${question}</p>` },
+					{
+						fieldtype: "Check",
+						fieldname: "take_drafts",
+						label: __("Submit the {0} existing drafts", [drafts.length]),
+						description: links,
+					},
+				],
+				primary_action_label: __("Create and Submit"),
+				primary_action(values) {
+					dialog.hide();
+					create(checked, Boolean(values.take_drafts));
+				},
+			});
+			dialog.show();
 		});
-		const create = (checked) =>
+		const create = (checked, take_drafts) =>
 			frappe.call({
 				method: "forderungsbote.dunning_levels.create_due_dunnings",
 				args: {
 					company: report.get_filter_value("company"),
 					posting_date: report.get_filter_value("date"),
+					take_drafts: take_drafts ? 1 : 0,
 					cases: checked.map((row) => ({
 						sales_invoice: row.sales_invoice,
 						payment_schedules: JSON.parse(row.payment_schedules || "[]"),

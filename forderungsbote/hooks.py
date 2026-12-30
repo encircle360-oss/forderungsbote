@@ -42,6 +42,7 @@ doc_events = {
 	"Mode of Payment": {"validate": "forderungsbote.direct_debit.mark_collected"},
 	"Dunning": {
 		"validate": "forderungsbote.dunning_levels.charge",
+		"onload": "forderungsbote.dunning_levels.note_letter_edited",
 		"before_submit": "forderungsbote.dunning_levels.before_submit",
 		"on_change": "forderungsbote.dunning_levels.follow_status",
 	},

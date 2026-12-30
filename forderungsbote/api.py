@@ -186,17 +186,18 @@ def make_dunning(
 	expected_level_reached: int | None = None,
 ) -> str:
 	"""Makes the Dunning of the rows at the level due for them and returns its name, or the Dunning a first call for
-	the same case made; refusals raise forderungsbote.dunning_levels.DunningRefused with a stable code. Needs create
-	(and submit) on Dunning."""
-	return dunning_levels.make_dunning(
-		sales_invoice,
-		payment_schedules,
-		dunning_type,
-		posting_date,
-		submit,
-		expected_outstanding,
-		expected_level_reached,
-	)
+	the same case made; refusals raise forderungsbote.dunning_levels.DunningRefused with a stable code and leave no
+	message for the desk, the caller deciding what to show. Needs create (and submit) on Dunning."""
+	with dunning_levels.quietly():
+		return dunning_levels.make_dunning(
+			sales_invoice,
+			payment_schedules,
+			dunning_type,
+			posting_date,
+			submit,
+			expected_outstanding,
+			expected_level_reached,
+		)
 
 
 def preview_dunning(
@@ -208,15 +209,16 @@ def preview_dunning(
 	expected_level_reached: int | None = None,
 ) -> dict:
 	"""What the Dunning of the case would claim, without inserting anything, refusing what make_dunning refuses with
-	the same codes. Needs read on the invoice."""
-	return dunning_levels.preview_dunning(
-		sales_invoice,
-		payment_schedules,
-		dunning_type,
-		posting_date,
-		expected_outstanding,
-		expected_level_reached,
-	)
+	the same codes and, as make_dunning, without a message for the desk. Needs read on the invoice."""
+	with dunning_levels.quietly():
+		return dunning_levels.preview_dunning(
+			sales_invoice,
+			payment_schedules,
+			dunning_type,
+			posting_date,
+			expected_outstanding,
+			expected_level_reached,
+		)
 
 
 def dunning_actions(dunning: str) -> list[dict]:

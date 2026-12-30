@@ -94,6 +94,7 @@ def columns() -> list[dict]:
 			"fieldtype": "Check",
 			"width": 90,
 		},
+		{"fieldname": "draft", "label": _("Draft"), "fieldtype": "Link", "options": "Dunning", "width": 140},
 		{"fieldname": "payment_schedules", "label": _("Payment Schedule"), "fieldtype": "Data", "width": 120},
 		{
 			"fieldname": "currency",
@@ -137,20 +138,28 @@ def execute(filters=None):
 		}
 		row["state"] = _(levels.STATE_LABELS[case["state"]])
 		row["customer_kind"] = _(case["customer_kind"])
-		draft = drafts.get(
-			(case["sales_invoice"], case["dunning_type"], tuple(sorted(case["payment_schedules"])))
+		draft = dunning_levels.draft_of_case(
+			drafts, case["sales_invoice"], case["dunning_type"], case["payment_schedules"]
 		)
 		if case["state"] == levels.DUE and future:
 			row["state"] = _(levels.FUTURE).format(frappe.utils.formatdate(day))
-		elif case["state"] == levels.DUE and draft and draft.posting_date != day:
-			row["state"] = _(levels.DRAFT_EXISTS).format(
-				draft.name, frappe.utils.formatdate(draft.posting_date)
-			)
+		elif case["state"] == levels.DUE and draft:
+			problem = dunning_levels.draft_problem(draft.name, day)
+			row |= {
+				"draft": draft.name,
+				"draft_date": draft.posting_date,
+				"grand_total": draft.grand_total,
+				"dunning_currency": draft.currency,
+				"payment_deadline": draft.payment_deadline,
+				"due": 0 if problem else 1,
+			}
+			row["state"] = (problem[1] + " " if problem else "") + _(levels.DRAFT_STATE).format(draft.name)
 		elif case["state"] == levels.DUE:
 			try:
-				preview = dunning_levels.preview_case(
-					case["sales_invoice"], case["payment_schedules"], case["dunning_type"], day
-				)
+				with dunning_levels.quietly():
+					preview = dunning_levels.preview_case(
+						case["sales_invoice"], case["payment_schedules"], case["dunning_type"], day
+					)
 			except frappe.ValidationError as error:
 				row["state"] = str(error)
 				rows.append(row)
