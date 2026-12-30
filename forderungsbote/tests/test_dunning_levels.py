@@ -485,6 +485,26 @@ class TypesTest(data.SiteTestCase):
 			self.assertIsInstance(preview[key], D, key)
 
 
+class SeriesTitleTest(data.SiteTestCase):
+	def test_the_base_rate_prints_its_title_in_the_language_of_the_dunning(self):
+		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "de"), germany.BASE_RATE_TITLES["de"])
+		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "en"), germany.BASE_RATE_TITLES["en"])
+		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "fr"), germany.BASE_RATE_TITLES["de"])
+		name = level("Muster-Mahnung", 1, spread=9, kind=levels.BUSINESS, rate_series=api.GERMAN_BASE_RATE)
+		english = api.preview_dunning(overdue(due=-60, language="en").name, [], name)
+		self.assertEqual(
+			{row["series_title"] for row in english["periods"]}, {germany.BASE_RATE_TITLES["en"]}
+		)
+		german = by_hand(overdue(due=-60, language="de").name, name)
+		self.assertEqual(
+			{row.series_title for row in german.interest_periods}, {germany.BASE_RATE_TITLES["de"]}
+		)
+
+	def test_a_series_without_titles_prints_its_name(self):
+		series()
+		self.assertEqual(api.reference_rate_title(SERIES, "en"), SERIES)
+
+
 class CollectedTest(data.SiteTestCase):
 	def test_a_mode_the_creditor_collects_itself_is_declared_and_shown_and_a_sepa_mode_implies_it(self):
 		card = data.ensure(
