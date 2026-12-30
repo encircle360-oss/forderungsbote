@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from forderungsbote import about
+from forderungsbote import about, fields, findings, sepa
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -18,8 +18,10 @@ DOCTYPES = APP / "forderungsbote" / "doctype"
 REPORTS = APP / "forderungsbote" / "report"
 # A text the scripts of the desk translate: __("...") with a literal in double quotes.
 SCRIPT_TEXT = re.compile(r'__\(\s*"((?:[^"\\]|\\.)*)"')
+# A label of a column of a report: _("...") with a literal in double quotes.
+REPORT_TEXT = re.compile(r'_\(\s*"((?:[^"\\]|\\.)*)"')
 # The tuples of English texts the modules of the server translate with frappe._.
-TEXT_SOURCES: tuple[tuple[str, ...], ...] = (about.TEXTS,)
+TEXT_SOURCES: tuple[tuple[str, ...], ...] = (about.TEXTS, sepa.TEXTS, findings.TEXTS)
 NAME = "Forderungsbote"
 
 
@@ -48,6 +50,8 @@ def doctype_texts() -> set[str]:
 			texts |= field_texts(field)
 	for path in REPORTS.glob("*/*.json"):
 		texts.add(json.loads(path.read_text(encoding="utf-8"))["name"])
+	for path in REPORTS.glob("*/*.py"):
+		texts |= set(REPORT_TEXT.findall(path.read_text(encoding="utf-8")))
 	return texts - {""}
 
 
@@ -70,7 +74,9 @@ def script_texts() -> set[str]:
 
 
 def custom_field_texts() -> set[str]:
-	return set()
+	return {
+		text for group in fields.custom_fields().values() for field in group for text in field_texts(field)
+	} - {""}
 
 
 def texts() -> set[str]:

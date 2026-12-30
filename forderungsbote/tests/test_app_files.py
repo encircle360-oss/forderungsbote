@@ -1,5 +1,5 @@
 """The files of the app without a bench: what hooks.py declares, and that the app imports no other app of its family
-or eu_einvoice, so that it installs on a site with ERPNext alone (docs/en/schnittstellen.md)."""
+or eu_einvoice, so that it installs on a site with ERPNext alone (docs/en/interfaces.md)."""
 
 import ast
 import re
@@ -69,3 +69,25 @@ class ImportsTest(TestCase):
 			if method.search(path.read_text(encoding="utf-8"))
 		]
 		self.assertEqual(found, [])
+
+
+class TestPathsTest(TestCase):
+	def test_every_test_module_without_frappe_runs_without_a_bench_and_none_with_it(self):
+		"""pyproject.toml lists the modules pytest runs without a bench; a module that imports Frappe runs on a
+		bench only."""
+		import tomllib
+
+		listed = set(
+			tomllib.loads((APP.parent / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["pytest"][
+				"ini_options"
+			]["testpaths"]
+		)
+		tests = {
+			path.relative_to(APP.parent).as_posix(): "frappe" in imported_roots(path)
+			for path in (APP / "tests").glob("test_*.py")
+		}
+		self.assertEqual(
+			sorted(name for name, frappe in tests.items() if not frappe and name not in listed), []
+		)
+		self.assertEqual(sorted(name for name, frappe in tests.items() if frappe and name in listed), [])
+		self.assertEqual(sorted(listed - tests.keys()), [])

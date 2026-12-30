@@ -11,6 +11,15 @@ from unittest import TestCase
 ROOT = Path(__file__).resolve().parents[2]
 ENGLISH_DOCS = ROOT / "docs" / "en"
 GERMAN_DOCS = ROOT / "docs" / "de"
+# Each English page of docs/en with the German name of its mirror in docs/de: English pages carry English names,
+# German pages German ones.
+GERMAN_NAMES = {
+	"index.md": "index.md",
+	"development.md": "entwicklung.md",
+	"interfaces.md": "schnittstellen.md",
+	"disclaimer.md": "haftungsausschluss.md",
+	"sepa.md": "sepa-lastschrift.md",
+}
 # The pages outside docs/ that have a German mirror next to them.
 ROOT_PAGES = {ROOT / "README.md": ROOT / "README.de.md", ROOT / "CHANGELOG.md": ROOT / "CHANGELOG.de.md"}
 MARKER = re.compile(r"<!-- translated from (?P<source>\S+) sha256 (?P<digest>[0-9a-f]{64}) -->")
@@ -20,7 +29,7 @@ HEADING = re.compile(r"^(#{1,6}) \S")
 
 def mirrors() -> dict[Path, Path]:
 	"""Every English page with the path its German mirror has."""
-	pages = {page: GERMAN_DOCS / page.name for page in sorted(ENGLISH_DOCS.glob("*.md"))}
+	pages = {page: GERMAN_DOCS / GERMAN_NAMES[page.name] for page in sorted(ENGLISH_DOCS.glob("*.md"))}
 	return pages | ROOT_PAGES
 
 
@@ -49,7 +58,8 @@ class MirrorTest(TestCase):
 	def test_both_languages_have_the_same_pages(self):
 		english = sorted(page.name for page in ENGLISH_DOCS.glob("*.md"))
 		german = sorted(page.name for page in GERMAN_DOCS.glob("*.md"))
-		self.assertEqual(german, english)
+		self.assertEqual(english, sorted(GERMAN_NAMES))
+		self.assertEqual(german, sorted(GERMAN_NAMES.values()))
 		self.assertIn("index.md", english)
 		self.assertEqual(sorted(path.name for path in (ROOT / "docs").iterdir()), ["de", "en"])
 		for english_page, german_page in ROOT_PAGES.items():

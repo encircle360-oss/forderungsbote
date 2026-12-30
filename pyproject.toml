@@ -64,6 +64,10 @@ testpaths = [
     "forderungsbote/tests/test_menu.py",
     "forderungsbote/tests/test_translations.py",
     "forderungsbote/tests/test_docs.py",
+    "forderungsbote/tests/test_sepa.py",
+    "forderungsbote/tests/test_fields.py",
+    "forderungsbote/tests/test_findings.py",
+    "forderungsbote/tests/test_interfaces.py",
 ]
 addopts = "--strict-markers"
 
@@ -71,6 +75,9 @@ addopts = "--strict-markers"
 # The modules without a Frappe import, which the tests without a bench reach completely.
 source = [
     "forderungsbote.about",
+    "forderungsbote.sepa",
+    "forderungsbote.fields",
+    "forderungsbote.findings",
 ]
 branch = true
 

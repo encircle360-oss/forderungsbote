@@ -8,10 +8,13 @@ import sys
 
 import frappe
 
+from forderungsbote import fields
+
 APP = "forderungsbote"
 MODULE = "Forderungsbote"
 BLOCK = "Über Forderungsbote"
-DOCTYPES: tuple[str, ...] = ()
+DOCTYPES = ("SEPA Mandate",)
+REPORTS = ("Receivables Setup Check",)
 
 
 def check_the_site_with_the_app():
@@ -23,6 +26,9 @@ def check_the_site_with_the_app():
 	assert frappe.db.count("Dock", {"app": APP}) == 1
 	assert frappe.db.count("Custom HTML Block", {"name": BLOCK}) == 1
 	assert sorted(frappe.get_all("DocType", filters={"module": MODULE}, pluck="name")) == sorted(DOCTYPES)
+	for name in fields.names():
+		assert frappe.db.count("Custom Field", {"name": name, "module": MODULE}) == 1, name
+	assert sorted(frappe.get_all("Report", filters={"module": MODULE}, pluck="name")) == sorted(REPORTS)
 
 
 def check_the_site_without_the_app():
@@ -37,6 +43,9 @@ def check_the_site_without_the_app():
 	for doctype in DOCTYPES:
 		assert not frappe.db.exists("DocType", doctype), doctype
 		assert not frappe.db.table_exists(doctype), doctype
+	for name in fields.names():
+		assert not frappe.db.exists("Custom Field", name), name
+	assert not frappe.db.exists("Report", {"module": MODULE})
 
 	from frappe.desk.doctype.dock.dock import resolve_app_dock
 
