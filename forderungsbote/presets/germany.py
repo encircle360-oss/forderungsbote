@@ -124,22 +124,27 @@ BASE_RATE = SeriesPreset(
 )
 
 DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) | e }}"
-BUSINESS_DE = "<p>Sehr geehrte Damen und Herren,</p>"
-BUSINESS_EN = "<p>Dear Sir or Madam,</p>"
-CONSUMER_DE = "<p>Guten Tag {{ customer_name | e }},</p>"
-CONSUMER_EN = "<p>Dear {{ customer_name | e }},</p>"
+EMPTY_LINE = "<p><br></p>"
+"""An empty line as Frappe's letter-text editor writes it; ERPNext's print, the print app and an e-mail show it as one."""
+BUSINESS_DE = "<p>Sehr geehrte Damen und Herren,</p>" + EMPTY_LINE
+BUSINESS_EN = "<p>Dear Sir or Madam,</p>" + EMPTY_LINE
+CONSUMER_DE = "<p>Guten Tag {{ customer_name | e }},</p>" + EMPTY_LINE
+CONSUMER_EN = "<p>Dear {{ customer_name | e }},</p>" + EMPTY_LINE
 EITHER_DE = (
 	'<p>{% if customer_kind == "Consumer" %}Guten Tag {{ customer_name | e }},'
-	"{% else %}Sehr geehrte Damen und Herren,{% endif %}</p>"
+	"{% else %}Sehr geehrte Damen und Herren,{% endif %}</p>" + EMPTY_LINE
 )
-EITHER_EN = '<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name | e }},{% else %}Dear Sir or Madam,{% endif %}</p>'
-CLOSING_DE = "<p>Mit freundlichen Grüßen</p>"
-CLOSING_EN = "<p>Kind regards</p>"
+EITHER_EN = (
+	'<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name | e }},{% else %}Dear Sir or Madam,{% endif %}</p>'
+	+ EMPTY_LINE
+)
+CLOSING_DE = EMPTY_LINE + "<p>Mit freundlichen Grüßen</p>"
+CLOSING_EN = EMPTY_LINE + "<p>Kind regards</p>"
 REMINDER_TEXTS = (
 	Text(
 		"de",
 		EITHER_DE
-		+ "<p>Sicher ist es Ihrer Aufmerksamkeit entgangen: Die folgenden Beträge sind noch offen. Bitte überweisen Sie "
+		+ "<p>sicher ist es Ihrer Aufmerksamkeit entgangen: Die folgenden Beträge sind noch offen. Bitte überweisen Sie "
 		"sie bis zum "
 		+ DEADLINE
 		+ ". Haben Sie in den letzten Tagen bereits gezahlt, betrachten Sie dieses Schreiben "
@@ -164,7 +169,7 @@ def _first(salutation_de: str, salutation_en: str, charges_de: str, charges_en: 
 		Text(
 			"de",
 			salutation_de
-			+ "<p>Trotz unserer Zahlungserinnerung sind die folgenden Beträge noch offen. Bitte überweisen Sie sie "
+			+ "<p>trotz unserer Zahlungserinnerung sind die folgenden Beträge noch offen. Bitte überweisen Sie sie"
 			+ charges_de
 			+ " bis zum "
 			+ DEADLINE
@@ -175,7 +180,7 @@ def _first(salutation_de: str, salutation_en: str, charges_de: str, charges_en: 
 		Text(
 			"en",
 			salutation_en
-			+ "<p>Despite our payment reminder, the amounts below are still open. Please transfer them "
+			+ "<p>Despite our payment reminder, the amounts below are still open. Please transfer them"
 			+ charges_en
 			+ " by "
 			+ DEADLINE
@@ -191,7 +196,7 @@ def _second(salutation_de: str, salutation_en: str, charges_de: str, charges_en:
 		Text(
 			"de",
 			salutation_de
-			+ "<p>Trotz unserer Mahnung sind die folgenden Beträge weiterhin offen. Bitte überweisen Sie sie "
+			+ "<p>trotz unserer Mahnung sind die folgenden Beträge weiterhin offen. Bitte überweisen Sie sie"
 			+ charges_de
 			+ " bis zum "
 			+ DEADLINE
@@ -202,7 +207,7 @@ def _second(salutation_de: str, salutation_en: str, charges_de: str, charges_en:
 		Text(
 			"en",
 			salutation_en
-			+ "<p>Despite our reminder, the amounts below are still open. Please transfer them "
+			+ "<p>Despite our reminder, the amounts below are still open. Please transfer them"
 			+ charges_en
 			+ " by "
 			+ DEADLINE
@@ -229,12 +234,22 @@ PRINT_APP_TITLES = frozenset(
 )
 """The titles the print app printed by default, in English and German; a level that kept one of them keeps the
 titles of the preset per language."""
-WITH_CHARGES = ("mit den angegebenen Zinsen und Kosten", "with the interest and charges stated")
-WITH_INTEREST = ("mit den angegebenen Zinsen", "with the interest stated")
-FIRST_TEXTS = _first(BUSINESS_DE, BUSINESS_EN, *WITH_CHARGES)
-FIRST_CONSUMER_TEXTS = _first(CONSUMER_DE, CONSUMER_EN, *WITH_INTEREST)
-SECOND_TEXTS = _second(BUSINESS_DE, BUSINESS_EN, *WITH_CHARGES)
-SECOND_CONSUMER_TEXTS = _second(CONSUMER_DE, CONSUMER_EN, *WITH_INTEREST)
+CHARGES_DE = (
+	"{% if dunning_fee and total_interest %} mit den angegebenen Zinsen und Kosten"
+	"{% elif dunning_fee %} mit den angegebenen Kosten"
+	"{% elif total_interest %} mit den angegebenen Zinsen{% endif %}"
+)
+CHARGES_EN = (
+	"{% if dunning_fee and total_interest %} with the interest and charges stated"
+	"{% elif dunning_fee %} with the charges stated"
+	"{% elif total_interest %} with the interest stated{% endif %}"
+)
+"""The charges a letter names, chosen by what the Dunning claims, so that the text is true with or without a fee or
+interest."""
+FIRST_TEXTS = _first(BUSINESS_DE, BUSINESS_EN, CHARGES_DE, CHARGES_EN)
+FIRST_CONSUMER_TEXTS = _first(CONSUMER_DE, CONSUMER_EN, CHARGES_DE, CHARGES_EN)
+SECOND_TEXTS = _second(BUSINESS_DE, BUSINESS_EN, CHARGES_DE, CHARGES_EN)
+SECOND_CONSUMER_TEXTS = _second(CONSUMER_DE, CONSUMER_EN, CHARGES_DE, CHARGES_EN)
 FLAT_SUM = Decimal(40)
 PAYMENT_DAYS = 14
 AUTOMATIC_EMAIL = (Action(levels.SEND_BY_EMAIL, levels.AUTOMATIC),)
