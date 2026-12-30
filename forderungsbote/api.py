@@ -14,12 +14,14 @@ from forderungsbote.presets import germany
 GERMAN_BASE_RATE = germany.BASE_RATE_TITLE
 INTERFACE = 1
 FUNCTIONS = (
+	"collected_by_creditor_modes",
 	"creditor_identifier",
 	"default_interest",
 	"describe",
 	"due_reminders",
 	"dunning_actions",
 	"dunning_level",
+	"is_collected_by_creditor",
 	"is_sepa_direct_debit",
 	"make_dunning",
 	"payment_deadline",
@@ -55,6 +57,18 @@ def is_sepa_direct_debit(mode_of_payment: str | None) -> bool:
 def sepa_direct_debit_modes() -> list[str]:
 	"""The names of all modes of payment collected by SEPA direct debit, sorted; names only, so it needs no right."""
 	return direct_debit.debited_modes()
+
+
+def is_collected_by_creditor(mode_of_payment: str | None) -> bool:
+	"""Whether the company collects payments with the mode itself (marked so, or by SEPA direct debit), so that an
+	invoice paid by it needs no reminder. A yes or no about a declaration, so it needs no right, as
+	is_sepa_direct_debit."""
+	return direct_debit.is_collected(mode_of_payment)
+
+
+def collected_by_creditor_modes() -> list[str]:
+	"""The names of all modes of payment the company collects itself, sorted; names only, so it needs no right."""
+	return direct_debit.collected_modes()
 
 
 def creditor_identifier(company: str) -> str | None:

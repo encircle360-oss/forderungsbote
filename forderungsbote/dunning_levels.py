@@ -369,7 +369,9 @@ def _candidates(company: str, day: date, only: str | None = None) -> list[str]:
 	return [name for name in names if name in readable]
 
 
-def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool, collected: set) -> dict:
+def _case_dict(
+	invoice, case: levels.Case, consumer: bool, disabled: bool, debited: set, collected: set
+) -> dict:
 	return {
 		"sales_invoice": invoice.name,
 		"payment_schedules": [row for row in case.rows if row],
@@ -385,7 +387,8 @@ def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool, colle
 		"due_since": case.due_since,
 		"last_reminder": case.last_reminder or None,
 		"last_reminder_date": case.last_reminder_date,
-		"collected_by_sepa_direct_debit": any(mode in collected for mode in case.modes),
+		"collected_by_sepa_direct_debit": any(mode in debited for mode in case.modes),
+		"collected_by_creditor": any(mode in collected for mode in case.modes),
 		"state": case.state,
 	}
 
@@ -413,7 +416,8 @@ def due_reminders(
 	customers = _customers(invoice.customer for invoice in invoices.values())
 	past = history(names)
 	written = _written_off(names)
-	collected = set(direct_debit.debited_modes())
+	debited = set(direct_debit.debited_modes())
+	collected = set(direct_debit.collected_modes())
 	minimum = Decimal(str(minimum))
 	found = []
 	for name in names:
@@ -425,7 +429,9 @@ def due_reminders(
 		):
 			if case.state == levels.DUE or include_held:
 				found.append(
-					_case_dict(invoice, case, bool(customer.consumer), bool(customer.disabled), collected)
+					_case_dict(
+						invoice, case, bool(customer.consumer), bool(customer.disabled), debited, collected
+					)
 				)
 	return found
 

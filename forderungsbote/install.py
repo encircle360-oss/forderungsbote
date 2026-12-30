@@ -21,7 +21,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import flt, getdate
 
-from forderungsbote import checks, dunning_levels, fields, ownership, reference_rates, sepa
+from forderungsbote import checks, direct_debit, dunning_levels, fields, ownership, reference_rates, sepa
 from forderungsbote.about import BLOCK
 from forderungsbote.presets import bundesbank, germany
 from forderungsbote.rates import Rate
@@ -70,6 +70,7 @@ def after_install():
 	make_custom_fields()
 	reference_rates.ensure_presets()
 	take_over_print_settings()
+	direct_debit.mark_all_collected()
 	dunning_levels.mark_individuals_as_consumers()
 	checks.print_takeover_gaps()
 
@@ -78,6 +79,7 @@ def after_migrate():
 	ownership.take()
 	make_custom_fields()
 	reference_rates.ensure_presets()
+	direct_debit.mark_all_collected()
 	checks.print_takeover_gaps()
 
 

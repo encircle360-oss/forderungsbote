@@ -15,6 +15,7 @@ from forderungsbote import ownership, sepa
 MANDATE = "SEPA Mandate"
 MODE_OF_PAYMENT = "Mode of Payment"
 DIRECT_DEBIT_FIELD = "sepa_direct_debit"
+COLLECTED_FIELD = "collected_by_creditor"
 CREDITOR_FIELD = "sepa_creditor_identifier"
 # Saving a draft and submitting it; cancelling or amending the fields allowed on submit leaves the mandate alone.
 CHOOSING = ("save", "submit")
@@ -25,6 +26,38 @@ def is_debited(mode_of_payment: str | None) -> bool:
 	if not mode_of_payment:
 		return False
 	return bool(frappe.db.get_value(MODE_OF_PAYMENT, mode_of_payment, DIRECT_DEBIT_FIELD))
+
+
+def is_collected(mode_of_payment: str | None) -> bool:
+	"""Whether the company collects payments with the mode itself: marked so, or collected by SEPA direct debit."""
+	if not mode_of_payment:
+		return False
+	values = frappe.db.get_value(
+		MODE_OF_PAYMENT, mode_of_payment, [DIRECT_DEBIT_FIELD, COLLECTED_FIELD], as_dict=True
+	)
+	return bool(values and (values.get(DIRECT_DEBIT_FIELD) or values.get(COLLECTED_FIELD)))
+
+
+def collected_modes() -> list[str]:
+	"""The modes of payment the company collects itself, those collected by SEPA direct debit included."""
+	return sorted(
+		set(frappe.get_all(MODE_OF_PAYMENT, filters={COLLECTED_FIELD: 1}, pluck="name"))
+		| set(debited_modes())
+	)
+
+
+def mark_collected(doc, method: str | None = None) -> None:
+	"""The hook on saving a Mode of Payment: one collected by SEPA direct debit is collected by the creditor."""
+	if doc.get(DIRECT_DEBIT_FIELD):
+		doc.set(COLLECTED_FIELD, 1)
+
+
+def mark_all_collected() -> None:
+	"""Every mode collected by SEPA direct debit marked as collected by the creditor, on install and migrate."""
+	for name in frappe.get_all(
+		MODE_OF_PAYMENT, filters={DIRECT_DEBIT_FIELD: 1, COLLECTED_FIELD: 0}, pluck="name"
+	):
+		frappe.db.set_value(MODE_OF_PAYMENT, name, COLLECTED_FIELD, 1, update_modified=False)
 
 
 def debited_modes() -> list[str]:
