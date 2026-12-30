@@ -5,6 +5,21 @@ Reminders."""
 from urllib.parse import quote
 
 
+def new_dunning_from_the_invoice(page, documents) -> None:
+	"""Maps the invoice to a new Dunning as the invoice's button does, from the Dunning list: the invoice form of ERPNext
+	16.64.1 sends a request Frappe 16.60.0 refuses, whose message would cover the dialogs."""
+	page.goto("/desk/dunning", wait_until="domcontentloaded")
+	page.wait_for_function(
+		"() => window.frappe && frappe.model && frappe.model.open_mapped_doc && frappe.get_route()[0] === 'List'"
+	)
+	page.evaluate(
+		"(source) => { frappe.model.open_mapped_doc({method: "
+		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
+		documents["open_invoice"],
+	)
+	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+
+
 def open_form(page, doctype: str, name: str) -> None:
 	page.goto(f"/desk/{doctype}/{quote(name)}", wait_until="domcontentloaded")
 	page.wait_for_function("(name) => window.cur_frm && cur_frm.doc && cur_frm.doc.name === name", arg=name)
@@ -29,13 +44,7 @@ def test_a_marked_draft_says_so_with_the_three_ways(page, documents):
 
 
 def test_a_new_dunning_from_the_invoice_offers_the_real_letter(page, documents):
-	open_form(page, "sales-invoice", documents["open_invoice"])
-	page.evaluate(
-		"(source) => { frappe.model.open_mapped_doc({method: "
-		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
-		documents["open_invoice"],
-	)
-	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+	new_dunning_from_the_invoice(page, documents)
 	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
 	page.wait_for_function(
 		"() => cur_frm.doc.payment_deadline && (cur_frm.doc.body_text || '').includes("
@@ -55,13 +64,7 @@ def test_the_report_shows_a_draft_of_a_case(page, documents):
 def test_a_late_letter_does_not_overwrite_an_edit_without_asking(page, documents):
 	"""The server's letter is held back until the person has edited the text; then the form asks before it replaces
 	the edit."""
-	open_form(page, "sales-invoice", documents["open_invoice"])
-	page.evaluate(
-		"(source) => { frappe.model.open_mapped_doc({method: "
-		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
-		documents["open_invoice"],
-	)
-	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+	new_dunning_from_the_invoice(page, documents)
 	page.evaluate(
 		"""() => {
 			const call = frappe.call;
@@ -82,13 +85,7 @@ def test_a_late_letter_does_not_overwrite_an_edit_without_asking(page, documents
 
 
 def new_dunning_with_letter(page, documents) -> None:
-	open_form(page, "sales-invoice", documents["open_invoice"])
-	page.evaluate(
-		"(source) => { frappe.model.open_mapped_doc({method: "
-		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
-		documents["open_invoice"],
-	)
-	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+	new_dunning_from_the_invoice(page, documents)
 	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
 	page.wait_for_function(
 		"() => cur_frm.doc.payment_deadline && (cur_frm.doc.body_text || '').includes("
