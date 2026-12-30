@@ -91,6 +91,19 @@ class ConcurrencyTest(IntegrationTestCase):
 			frappe.db.delete("Comment", {"reference_doctype": doctype, "reference_name": ("in", names)})
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- removes what the workers committed
 
+	def test_two_batches_of_the_report_at_once_make_one_dunning_and_end_cleanly(self):
+		from forderungsbote import dunning_levels
+
+		case = {"sales_invoice": self.invoice.name, "payment_schedules": [], "dunning_type": self.level.name}
+
+		def batch() -> dict:
+			frappe.db.get_value("Sales Invoice", self.invoice.name, "outstanding_amount")
+			return dunning_levels.create_due_dunnings(data.COMPANY, [case])
+
+		results = in_two_workers(batch)
+		self.assertFalse([result for result in results if isinstance(result, Exception)], results)
+		self.assertEqual(frappe.db.count("Overdue Payment", {"sales_invoice": self.invoice.name}), 1)
+
 	def test_two_jobs_that_make_the_dunning_of_one_case_at_once_get_the_same_dunning(self):
 		def job() -> str:
 			frappe.db.get_value("Sales Invoice", self.invoice.name, "outstanding_amount")

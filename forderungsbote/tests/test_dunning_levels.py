@@ -491,11 +491,15 @@ class SeriesTitleTest(data.SiteTestCase):
 		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "en"), germany.BASE_RATE_TITLES["en"])
 		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "fr"), germany.BASE_RATE_TITLES["de"])
 		name = level("Muster-Mahnung", 1, spread=9, kind=levels.BUSINESS, rate_series=api.GERMAN_BASE_RATE)
-		english = api.preview_dunning(overdue(due=-60, language="en").name, [], name)
+		day = date(2026, 3, 2)
+		english = data.invoice(1000, due=date(2026, 1, 15), language="en", submit=True)
+		preview = api.preview_dunning(english.name, [], name, posting_date=day)
 		self.assertEqual(
-			{row["series_title"] for row in english["periods"]}, {germany.BASE_RATE_TITLES["en"]}
+			{row["series_title"] for row in preview["periods"]}, {germany.BASE_RATE_TITLES["en"]}
 		)
-		german = by_hand(overdue(due=-60, language="de").name, name)
+		german = by_hand(
+			data.invoice(1000, due=date(2026, 1, 15), language="de", submit=True).name, name, day
+		)
 		self.assertEqual(
 			{row.series_title for row in german.interest_periods}, {germany.BASE_RATE_TITLES["de"]}
 		)
@@ -503,6 +507,68 @@ class SeriesTitleTest(data.SiteTestCase):
 	def test_a_series_without_titles_prints_its_name(self):
 		series()
 		self.assertEqual(api.reference_rate_title(SERIES, "en"), SERIES)
+
+
+class BatchTest(data.SiteTestCase):
+	def test_a_deadlock_ends_the_batch_and_says_what_was_lost_and_must_be_run_again(self):
+		reminder = level("Muster-Erinnerung", 1)
+		cases = [
+			{"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder},
+			{"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder},
+			{"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder},
+		]
+		deadlock = frappe.QueryDeadlockError(Exception(1213, "Deadlock found when trying to get lock"))
+		with mock.patch.object(dunning_levels, "make_dunning", side_effect=["MUSTER-1", deadlock]) as made:
+			result = dunning_levels.create_due_dunnings(data.COMPANY, cases)
+		self.assertEqual(made.call_count, 2)
+		self.assertEqual((result["created"], result["lost"]), ([], ["MUSTER-1"]))
+		self.assertEqual(
+			[row[0] for row in result["not_run"]], [cases[1]["sales_invoice"], cases[2]["sales_invoice"]]
+		)
+		self.assertIn("again", result["message"])
+
+	def test_a_case_refused_for_a_concurrent_change_lets_the_batch_go_on(self):
+		reminder = level("Muster-Erinnerung", 1)
+		first, second = overdue(), overdue()
+		refused = dunning_levels.DunningRefused(levels.CONCURRENT)
+		refused.code = levels.CONCURRENT_CODE
+		real = dunning_levels.make_dunning
+
+		def make(sales_invoice, *args, **kwargs):
+			if sales_invoice == first.name:
+				raise refused
+			return real(sales_invoice, *args, **kwargs)
+
+		cases = [
+			{"sales_invoice": name, "payment_schedules": [], "dunning_type": reminder}
+			for name in (first.name, second.name)
+		]
+		with mock.patch.object(dunning_levels, "make_dunning", side_effect=make):
+			result = dunning_levels.create_due_dunnings(data.COMPANY, cases)
+		self.assertEqual(len(result["created"]), 1)
+		self.assertEqual([row[1] for row in result["failed"]], [levels.CONCURRENT_CODE])
+
+
+class IndexTest(data.SiteTestCase):
+	def test_the_overdue_payments_are_indexed_by_invoice_so_that_the_locking_read_covers_one_invoice(self):
+		self.assertTrue(frappe.db.has_index("tabOverdue Payment", dunning_levels.INVOICE_INDEX))
+
+
+class ReportPageTest(data.SiteTestCase):
+	def test_the_report_previews_one_page_of_cases_at_a_time(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		level("Muster-Erinnerung", 1)
+		mine = {overdue().name for _index in range(3)}
+		with mock.patch.object(report, "PAGE_SIZE", 2):
+			pages = [
+				report.execute({"company": data.COMPANY, "page": page})[1]
+				for page in (1, 2, 3)
+			]
+		self.assertEqual([len(page) <= 2 for page in pages], [True, True, True])
+		seen = [row["sales_invoice"] for page in pages for row in page]
+		self.assertEqual(len(seen), len(set(seen)))
+		self.assertTrue(mine <= set(seen))
 
 
 class CollectedTest(data.SiteTestCase):
