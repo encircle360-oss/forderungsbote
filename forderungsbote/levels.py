@@ -54,6 +54,7 @@ FUTURE_CODE = "future_date"
 RATE_UNKNOWN_CODE = "rate_unknown"
 DRAFT_CODE = "draft_exists"
 DRAFT_EDITED_CODE = "draft_edited"
+DRAFT_OLD_CODE = "draft_other_date"
 LETTER_INCOMPLETE_CODE = "letter_incomplete"
 LETTER_OUTDATED_CODE = "letter_outdated"
 CONCURRENT_CODE = "concurrent_change"
@@ -72,6 +73,7 @@ CODES = (
 	RATE_UNKNOWN_CODE,
 	DRAFT_CODE,
 	DRAFT_EDITED_CODE,
+	DRAFT_OLD_CODE,
 	LETTER_INCOMPLETE_CODE,
 	LETTER_OUTDATED_CODE,
 	CONCURRENT_CODE,
@@ -112,7 +114,11 @@ ERPNEXT_LABELS = ("Superseded By",)
 REFUSED_TITLE = "Dunning Refused"
 DRAFT_EDITED = "The letter text of the draft {0} was edited by hand; open it, check it and submit it there."
 DRAFT_STATE = "Draft exists: {0}"
-LETTER_INCOMPLETE = "The letter text lacks {0}, which its level prints; create the letter again or fill it in before submitting."
+DRAFT_OLD = "Draft of {0} ({1}): please check it and submit it yourself, or delete it so that the case is computed anew."
+LETTER_INCOMPLETE = (
+	"The letter text lacks {0}, which its level prints; create the letter again, or write the value as the document "
+	"shows it (a date in the document's date format; another form is not recognised) before submitting."
+)
 CREATED_AND_LEFT = "Created: {0}."
 LEFT_UNCHANGED = "Already there and left unchanged: {0}."
 RESET_DONE = "Letter texts set anew from the preset ({0}): {1}."
@@ -181,6 +187,7 @@ TEXTS = (
 	*ERPNEXT_LABELS,
 	DRAFT_EDITED,
 	DRAFT_STATE,
+	DRAFT_OLD,
 	LETTER_INCOMPLETE,
 	CREATED_AND_LEFT,
 	LEFT_UNCHANGED,

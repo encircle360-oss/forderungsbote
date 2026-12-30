@@ -10,6 +10,7 @@ ERPNext made it. Sending a Dunning and recording what was sent is the business o
 it, of the automation. Amounts of a case are in the currency of the receivable account of its invoice; the charges of
 a Dunning are in its own currency, its fee converted from the currency of the company."""
 
+import html
 import json
 import re
 from datetime import date, timedelta
@@ -69,9 +70,9 @@ def refuse(code: str, text: str, *values) -> None:
 	raise error
 
 
-def _take_back_messages() -> None:
-	"""The batch reports its refusals itself: the messages they left for the desk go."""
-	frappe.local.message_log = []
+def _take_back_messages(count: int) -> None:
+	"""The batch reports its refusals itself: the messages a case left for the desk after the first `count` go."""
+	del frappe.local.message_log[count:]
 
 
 class quietly:
@@ -734,6 +735,9 @@ def drafts_of(invoices, dunning_types) -> dict[tuple, frappe._dict]:
 			dunning.name,
 			dunning.posting_date,
 			dunning.dunning_type,
+			dunning.grand_total,
+			dunning.currency,
+			dunning.payment_deadline,
 			payment.sales_invoice,
 			payment.payment_schedule,
 		)
@@ -749,6 +753,9 @@ def drafts_of(invoices, dunning_types) -> dict[tuple, frappe._dict]:
 				name=row.name,
 				posting_date=getdate(row.posting_date),
 				dunning_type=row.dunning_type,
+				grand_total=flt(row.grand_total),
+				currency=row.currency,
+				payment_deadline=row.payment_deadline,
 				sales_invoice=row.sales_invoice,
 				rows=[],
 			),
@@ -1363,33 +1370,66 @@ def charge(doc, method: str | None = None) -> None:
 
 def missing_in_letter(doc) -> list[str]:
 	"""The values the level's letter text prints outside a condition (such as the deadline) that the Dunning's letter
-	text lacks, as they would print: an edited or half-rendered text missing them is not submitted."""
-	from erpnext.accounts.doctype.dunning_letter_text.dunning_letter_text import render_letter_text
-
+	text lacks, as they would print: an edited or half-rendered text missing them is not submitted. Both are read as a
+	reader sees them, so that a value with markup characters is found."""
 	filters = {"parent": doc.dunning_type, "parenttype": DUNNING_TYPE}
 	filters |= {"language": doc.language} if doc.get("language") else {"is_default_language": 1}
 	row = frappe.db.get_value(LETTER_TEXT, filters, ["body_text", "closing_text"], as_dict=True)
 	if not row:
 		return []
-	template = (row.body_text or "") + (row.closing_text or "")
-	template = re.sub(r"{%-?\s*raw\s*-?%}.*?{%-?\s*endraw\s*-?%}", "", template, flags=re.S)
-	template = re.sub(r"{%-?\s*if\b.*?{%-?\s*endif\s*-?%}", "", template, flags=re.S)
-	words = " ".join(
-		(
-			frappe.utils.strip_html(doc.get("body_text") or "")
-			+ " "
-			+ frappe.utils.strip_html(doc.get("closing_text") or "")
-		).split()
-	)
-	context = doc.as_dict()
+	words = _plain(doc.get("body_text")) + " " + _plain(doc.get("closing_text"))
 	missing = []
-	for expression in re.findall(r"{{.*?}}", template, flags=re.S):
-		value = " ".join(
-			frappe.utils.strip_html(render_letter_text(expression, context, doc.dunning_type)).split()
-		)
+	for value in _printed_values((row.body_text or "") + (row.closing_text or ""), doc.as_dict()):
+		value = _plain(value)
 		if value and value not in words:
 			missing.append(value)
 	return missing
+
+
+def _plain(text: str | None) -> str:
+	"""The words of a letter text as a reader sees them: without markup, entities resolved, spaces of any kind as one."""
+	return " ".join(html.unescape(frappe.utils.strip_html(text or "")).split())
+
+
+def _printed_values(template: str, context: dict) -> list[str]:
+	"""What the expressions of the letter template print that stand outside every block (a condition, a loop, a macro),
+	each rendered as the letter renders it; an expression that uses a variable the template sets is left out, as is
+	one that cannot be rendered alone."""
+	from erpnext.accounts.doctype.dunning_letter_text.dunning_letter_text import get_letter_environment
+	from jinja2 import TemplateSyntaxError, nodes
+
+	environment = get_letter_environment()
+	try:
+		tree = environment.parse(template)
+	except TemplateSyntaxError:
+		return []
+	assigned = {name.name for name in tree.find_all(nodes.Name) if name.ctx == "store"}
+	values = []
+	for output in tree.body:
+		if not isinstance(output, nodes.Output):
+			continue
+		for expression in output.nodes:
+			if isinstance(expression, nodes.TemplateData):
+				continue
+			names = [expression, *expression.find_all(nodes.Name)]
+			if any(isinstance(name, nodes.Name) and name.name in assigned for name in names):
+				continue
+			alone = nodes.Template([nodes.Output([expression], lineno=1)], lineno=1)
+			alone.set_environment(environment)
+			value = _render_alone(environment, alone, context)
+			if value is not None:
+				values.append(value)
+	return values
+
+
+def _render_alone(environment, template, context: dict) -> str | None:
+	from frappe.utils.jinja import safe_render_flags
+
+	try:
+		with safe_render_flags():
+			return environment.from_string(template).render(context)
+	except Exception:
+		return None
 
 
 def before_submit(doc, method: str | None = None) -> None:
@@ -2127,7 +2167,8 @@ def create_due_dunnings(
 	"""Makes and submits the Dunnings of the selected cases of the report Due Reminders on the date it shows, each in a
 	savepoint of its own, so that one that is refused leaves the others; returns the names made and the refusals. A
 	case with a draft (of any day) is refused unless the person asked to take drafts over; a draft taken over is
-	submitted as it is, never one whose letter text was edited by hand or is marked as not renewed."""
+	submitted as it is, never one dated another day than the report's or whose letter text was edited by hand or is
+	marked as not renewed."""
 	frappe.has_permission(DUNNING, "create", throw=True)
 	frappe.has_permission(DUNNING, "submit", throw=True)
 	day = getdate(posting_date) if posting_date else getdate()
@@ -2141,6 +2182,7 @@ def create_due_dunnings(
 		{case["sales_invoice"] for case in selected}, {case["dunning_type"] for case in selected}
 	)
 	for index, case in enumerate(selected):
+		count = len(frappe.local.message_log or [])
 		frappe.db.savepoint(SAVEPOINT)
 		try:
 			owner = frappe.db.get_value(DUNNING_TYPE, case["dunning_type"], "company")
@@ -2150,7 +2192,7 @@ def create_due_dunnings(
 				drafts, case["sales_invoice"], case["dunning_type"], case.get("payment_schedules")
 			)
 			if draft:
-				created.append(_take_draft(draft, frappe.utils.cint(take_drafts)))
+				created.append(_take_draft(draft, frappe.utils.cint(take_drafts), day))
 				frappe.db.release_savepoint(SAVEPOINT)
 				continue
 			created.append(
@@ -2167,13 +2209,13 @@ def create_due_dunnings(
 		except frappe.QueryDeadlockError:
 			return _batch_lost(created, failed, selected[index:])
 		except DunningRefused as error:
-			_take_back_messages()
+			_take_back_messages(count)
 			if error.code == levels.CONCURRENT_CODE:
 				return _batch_lost(created, failed, selected[index:])
 			frappe.db.rollback(save_point=SAVEPOINT)
 			failed.append([case["sales_invoice"], error.code, str(error)])
 		except frappe.ValidationError as error:
-			_take_back_messages()
+			_take_back_messages(count)
 			try:
 				frappe.db.rollback(save_point=SAVEPOINT)
 			except Exception:
@@ -2202,10 +2244,15 @@ def draft_of_case(drafts: dict, invoice: str, dunning_type: str, rows) -> frappe
 	)
 
 
-def draft_problem(name: str) -> tuple[str, str] | None:
-	"""Why a draft may not be submitted from the report: its letter text is marked as not renewed, or was edited by hand
-	since it was rendered; as (code, sentence)."""
+def draft_problem(name: str, day: date | None = None) -> tuple[str, str] | None:
+	"""Why a draft may not be submitted from the report on the day: it is dated another day (its figures are those of
+	that day), its letter text is marked as not renewed, or was edited by hand since it was rendered; as (code,
+	sentence)."""
 	doc = frappe.get_doc(DUNNING, name)
+	if day and getdate(doc.posting_date) != getdate(day):
+		return levels.DRAFT_OLD_CODE, _(levels.DRAFT_OLD).format(
+			frappe.utils.formatdate(doc.posting_date), name
+		)
 	if doc.get("letter_outdated"):
 		return levels.LETTER_OUTDATED_CODE, _(levels.LETTER_OUTDATED)
 	if doc.get("letter_fingerprint") and doc.letter_fingerprint != _fingerprint(doc):
@@ -2213,11 +2260,12 @@ def draft_problem(name: str) -> tuple[str, str] | None:
 	return None
 
 
-def _take_draft(draft: frappe._dict, take: bool) -> str:
-	"""Submits a draft of a case of the report where the person asked for it and its text was not edited."""
+def _take_draft(draft: frappe._dict, take: bool, day: date) -> str:
+	"""Submits a draft of a case of the report where the person asked for it, it is dated the report's day and its
+	text was not edited."""
 	if not take:
 		refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, draft.name, draft.posting_date)
-	problem = draft_problem(draft.name)
+	problem = draft_problem(draft.name, day)
 	if problem:
 		refuse(problem[0], problem[1])
 	frappe.get_doc(DUNNING, draft.name).submit()

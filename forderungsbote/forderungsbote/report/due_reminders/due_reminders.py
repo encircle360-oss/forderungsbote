@@ -144,8 +144,15 @@ def execute(filters=None):
 		if case["state"] == levels.DUE and future:
 			row["state"] = _(levels.FUTURE).format(frappe.utils.formatdate(day))
 		elif case["state"] == levels.DUE and draft:
-			problem = dunning_levels.draft_problem(draft.name)
-			row |= {"draft": draft.name, "due": 0 if problem else 1}
+			problem = dunning_levels.draft_problem(draft.name, day)
+			row |= {
+				"draft": draft.name,
+				"draft_date": draft.posting_date,
+				"grand_total": draft.grand_total,
+				"dunning_currency": draft.currency,
+				"payment_deadline": draft.payment_deadline,
+				"due": 0 if problem else 1,
+			}
 			row["state"] = (problem[1] + " " if problem else "") + _(levels.DRAFT_STATE).format(draft.name)
 		elif case["state"] == levels.DUE:
 			try:

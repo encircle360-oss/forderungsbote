@@ -1,4 +1,4 @@
-<!-- translated from docs/en/dunning.md sha256 3ed179fb8c9fe2a628d044de39d6728d52e425d6657fcfc655ab11b32d7c6389 -->
+<!-- translated from docs/en/dunning.md sha256 5282e9a49828eb39265000e7506b706326d4f3ce058586e3cd78ad664b5fc935 -->
 # Mahnen nach Stufen
 
 [English](../en/dunning.md)
@@ -46,9 +46,9 @@ Das Formular einer Mahnart zeigt ihre Texte als Vorschau mit Beispielwerten; bei
 
 ## Meldungen und Entwürfe
 
-Jede Ablehnung der App erreicht den Desk als Meldung mit dem Titel „Mahnung abgelehnt“ und dem Satz, der sagt, warum, beim Speichern, Buchen, an den Schaltflächen und im Bericht; ein Aufrufer der Schnittstelle erhält dieselbe Ablehnung mit ihrem Code. Eine neue Mahnung einer Stufe erhält ihr Schreiben vom Server, sobald im ungespeicherten Formular Mahnart und Kunde gesetzt sind, mit Frist und Zahlen, damit eine Person den echten Text bearbeitet. Eine Mahnung, deren Brieftext einen Wert fehlt, den ihre Stufe druckt (etwa die Frist), wird nicht gebucht, was auch sonst gilt.
+Jede Ablehnung der App erreicht den Desk als Meldung mit dem Titel „Mahnung abgelehnt“ und dem Satz, der sagt, warum, beim Speichern, Buchen, an den Schaltflächen und im Bericht; ein Aufrufer der Schnittstelle erhält dieselbe Ablehnung mit ihrem Code. Eine neue Mahnung einer Stufe erhält ihr Schreiben vom Server, sobald im ungespeicherten Formular Mahnart und Kunde gesetzt sind, mit Frist und Zahlen, damit eine Person den echten Text bearbeitet. Bearbeitet die Person den Text, während dieses Schreiben unterwegs ist, ersetzt die Antwort die Bearbeitung nicht ohne Rückfrage; nach einem Wechsel von Mahnart oder Kunde sagt die Frage, dass der bearbeitete Text für die vorherige Auswahl geschrieben wurde. Eine Mahnung, deren Brieftext ein Wert fehlt, den ihre Stufe außerhalb einer Bedingung druckt (etwa die Frist), wird nicht gebucht, was auch sonst gilt, „Brieftext geprüft“ eingeschlossen; ein Wert wird so erkannt, wie das Dokument ihn zeigt (ein Datum im Datumsformat des Dokuments), Auszeichnungen und Entitäten wie `&amp;` werden als Text gelesen.
 
-Der Bericht „Fällige Mahnungen“ zeigt einen Entwurf eines Falls, gleich von welchem Tag, als „Entwurf vorhanden“ mit Link. Das Erstellen aus dem Bericht bucht solche Entwürfe nur, wo die Person in der Rückfrage „Die vorhandenen Entwürfe buchen“ anhakt, und nie einen Entwurf, dessen Brieftext von Hand bearbeitet oder als nicht erneuert markiert ist: Dieser wird mit dem Grund genannt, um ihn in seinem Formular zu prüfen und zu buchen.
+Der Bericht „Fällige Mahnungen“ zeigt einen Entwurf eines Falls, gleich von welchem Tag, als „Entwurf vorhanden“ mit Link. Die Rückfrage nennt jeden Entwurf mit Datum und Summe und zählt ihn zur Summe. Das Erstellen aus dem Bericht bucht solche Entwürfe nur, wo die Person in der Rückfrage „Die vorhandenen Entwürfe buchen“ anhakt, nur Entwürfe vom Tag des Berichts, und nie einen Entwurf, dessen Brieftext von Hand bearbeitet oder als nicht erneuert markiert ist: Ein Entwurf eines anderen Tages (seine Zahlen sind die seines Tages) oder mit einem solchen Text wird mit dem Grund genannt, um ihn in seinem Formular zu prüfen und zu buchen, oder um ihn zu löschen, damit der Fall neu berechnet wird.
 
 ## Die Sprache eines Schreibens
 

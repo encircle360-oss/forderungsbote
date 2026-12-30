@@ -28,14 +28,17 @@ frappe.query_reports["Due Reminders"] = {
 				return;
 			}
 			const customers = new Set(checked.map((row) => row.customer)).size;
-			const sums = {};
-			for (const row of checked) {
-				const currency = row.dunning_currency || row.currency;
-				sums[currency] = (sums[currency] || 0) + (row.grand_total || 0);
-			}
-			const total = Object.entries(sums)
-				.map(([currency, sum]) => format_currency(sum, currency))
-				.join(" + ");
+			const total_of = (rows) => {
+				const sums = {};
+				for (const row of rows) {
+					const currency = row.dunning_currency || row.currency;
+					sums[currency] = (sums[currency] || 0) + (row.grand_total || 0);
+				}
+				return Object.entries(sums)
+					.map(([currency, sum]) => format_currency(sum, currency))
+					.join(" + ");
+			};
+			const total = total_of(checked);
 			const question =
 				checked.length === 1
 					? __("Create and submit 1 Dunning for 1 customer, claiming {0} in total?", [
@@ -51,7 +54,18 @@ frappe.query_reports["Due Reminders"] = {
 				frappe.confirm(question, () => create(checked, false));
 				return;
 			}
-			const links = drafts.map((row) => frappe.utils.get_form_link("Dunning", row.draft, true)).join(", ");
+			const listed = drafts
+				.map(
+					(row) =>
+						`${frappe.utils.get_form_link("Dunning", row.draft, true)}: ${frappe.datetime.str_to_user(
+							row.draft_date
+						)}, ${format_currency(row.grand_total || 0, row.dunning_currency || row.currency)}`
+				)
+				.join("<br>");
+			const links = `${listed}<br>${__(
+				"The total includes the drafts ({0}); without the tick they are not submitted.",
+				[total_of(drafts)]
+			)}`;
 			const dialog = new frappe.ui.Dialog({
 				title: __("Create and Submit Dunnings"),
 				fields: [

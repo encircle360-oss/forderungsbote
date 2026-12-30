@@ -49,7 +49,7 @@ frappe.listview_settings["Dunning Type"] = Object.assign(frappe.listview_setting
 						fieldtype: "MultiCheck",
 						options: choice.languages.map((language) => ({ label: language.label, value: language.value })),
 						label: __("Set the texts of the existing levels anew from the preset"),
-						description: __("Only for the languages ticked; texts edited on the levels are replaced."),
+						description: __("Only for the languages ticked; texts edited on the levels and texts taken over from the print app are replaced too."),
 					});
 				}
 				if (!fields.length) {
