@@ -528,8 +528,8 @@ def _existing(
 
 
 CHANGED_SINCE_READ = 1020
-"""MariaDB's error for a locking read of a row another transaction changed after this one began to read; it ends the
-statement, not the transaction (unlike a deadlock, 1213, after which the transaction is rolled back)."""
+"""MariaDB's error for a locking read of a row another transaction changed after this one began to read. As a deadlock
+(1213) does, it ends the whole transaction: a racing batch on the CI's MariaDB showed the savepoint gone after it."""
 
 
 def _mariadb_code(error: BaseException) -> int | None:
@@ -568,6 +568,7 @@ def _plan(
 	except frappe.QueryDeadlockError as error:
 		if _mariadb_code(error) != CHANGED_SINCE_READ:
 			raise
+		frappe.db.rollback()
 		refuse(levels.CONCURRENT_CODE, levels.CONCURRENT, sales_invoice)
 	for found in existing:
 		if found.posting_date == day and found.docstatus == 1:
@@ -1651,6 +1652,11 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 			)
 		except frappe.QueryDeadlockError:
 			return _batch_lost(created, failed, selected[index:])
+		except DunningRefused as error:
+			if error.code == levels.CONCURRENT_CODE:
+				return _batch_lost(created, failed, selected[index:])
+			frappe.db.rollback(save_point=SAVEPOINT)
+			failed.append([case["sales_invoice"], error.code, str(error)])
 		except frappe.ValidationError as error:
 			try:
 				frappe.db.rollback(save_point=SAVEPOINT)
@@ -1669,8 +1675,9 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 
 
 def _batch_lost(created: list, failed: list, rest: list) -> dict:
-	"""The end of a batch whose transaction the database rolled back (a deadlock): the Dunnings made before in it are
-	gone too, so they are named as lost, and the cases not run are named, all to be run again."""
+	"""The end of a batch whose transaction the database rolled back (a deadlock, or a case another job made at the same
+	time): the Dunnings made before in it are gone too, so they are named as lost, and the cases not run are named, all
+	to be run again."""
 	frappe.db.rollback()
 	return {
 		"created": [],

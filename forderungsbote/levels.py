@@ -92,10 +92,8 @@ UNKNOWN_CHANNEL = "Row {0}: {1} is no channel an app of this site declares."
 UNKNOWN_RULE_NAME = "Row {0}: {1} is no dispatch rule an app of this site offers for this level."
 SENDING = ("Send by E-Mail", "Send by Post")
 WAIVER_REASON = "Give the reason why this Dunning claims no charges."
-BATCH_LOST = "The database ended the run in a deadlock, so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them."
-CONCURRENT = (
-	"Another job is making a Dunning of {0} at this moment; ask again, and the Dunning it made is returned."
-)
+BATCH_LOST = "The database ended the run (a deadlock, or another job dunning the same case at the same time), so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them."
+CONCURRENT = "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
 UNKNOWN_RULE = "The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type."
 DATE_BEFORE = (
