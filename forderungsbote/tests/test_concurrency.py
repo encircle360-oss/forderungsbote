@@ -1,5 +1,7 @@
 """Two workers at once on a real site, each with a connection of its own: two calls of make_dunning for the same case at
-the same moment, each after its transaction has already read, get the same Dunning.
+the same moment, each after its transaction has already read, make one Dunning: the second either finds it or, where
+the database cannot show it to a transaction that read before it was made, is refused with the code concurrent_change
+and finds it when asked again.
 
 The workers need committed data, so this module makes an invoice and a level of its own, commits them, and deletes
 everything the workers wrote when the test ends."""
@@ -10,6 +12,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from forderungsbote import api, levels
+from forderungsbote.dunning_levels import DunningRefused
 from forderungsbote.tests import data
 
 
@@ -95,6 +98,16 @@ class ConcurrencyTest(IntegrationTestCase):
 			return api.make_dunning(self.invoice.name, [], self.level.name)
 
 		results = in_two_workers(job)
-		self.assertFalse([result for result in results if isinstance(result, Exception)], results)
-		self.assertEqual(len(set(results)), 1)
+		made = [result for result in results if isinstance(result, str)]
+		others = [result for result in results if not isinstance(result, str)]
+		self.assertTrue(made, results)
+		self.assertEqual(len(set(made)), 1, results)
+		self.assertTrue(
+			all(
+				isinstance(result, DunningRefused) and result.code == levels.CONCURRENT_CODE
+				for result in others
+			),
+			results,
+		)
 		self.assertEqual(frappe.db.count("Overdue Payment", {"sales_invoice": self.invoice.name}), 1)
+		self.assertEqual(api.make_dunning(self.invoice.name, [], self.level.name), made[0])
