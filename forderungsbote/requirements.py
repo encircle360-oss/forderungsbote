@@ -5,10 +5,14 @@ read (forderungsbote/dunning_levels.py)."""
 import re
 
 MINIMUM_ERPNEXT = "16.64.1"
-MINIMUM_FRAPPE = "16.60.0"
-"""The Frappe ERPNext 16.64.1 itself requires; the dock and sidebar the app ships need 16.52.0."""
+MINIMUM_FRAPPE = "16.63.0"
+"""The first Frappe that accepts the HTTP method QUERY for whitelisted methods, which the invoice form of ERPNext 16.64.1
+uses, although that ERPNext declares Frappe 16.60.0; the dock and sidebar the app ships need 16.52.0."""
 TOO_OLD = "Forderungsbote needs ERPNext {0} or later; this site has ERPNext {1}. Update ERPNext first."
-FRAPPE_TOO_OLD = "Forderungsbote needs Frappe {0} or later; this site has Frappe {1}. Update Frappe first."
+FRAPPE_TOO_OLD = (
+	"Forderungsbote needs Frappe {0} or later, the first that accepts the requests (HTTP method QUERY) of ERPNext's "
+	"invoice form; this site has Frappe {1}. Update Frappe first."
+)
 
 
 OLD = "old"

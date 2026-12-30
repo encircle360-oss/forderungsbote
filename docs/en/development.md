@@ -23,7 +23,7 @@ bench --site <site> set-config allow_tests true
 bench --site <site> run-tests --app forderungsbote
 ```
 
-The CI (`.github/workflows/app.yml`) installs the app on a fresh site, migrates twice, checks that each part of the app exists once, runs the tests of the site, removes the app and checks the site without it.
+The CI (`.github/workflows/app.yml`) installs the app on a fresh site, migrates twice, checks that each part of the app exists once, runs the tests of the site, checks the desk in a browser (`forderungsbote/tests/e2e`), removes the app and checks the site without it, on two pairs: the current release line (`version-16`) and the minimum, Frappe 16.63.0 with ERPNext 16.64.1. ERPNext 16.64.1 declares Frappe 16.60.0, but its invoice form sends a request with the HTTP method QUERY that Frappe accepts only from 16.63.0 on, so a lower Frappe refuses it with "Not permitted". Every Monday a scheduled run checks the current release line, so that a change in ERPNext or Frappe is noticed without a push; a failed weekly run opens or comments on an issue.
 
 ## Translations
 
