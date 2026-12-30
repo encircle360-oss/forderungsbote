@@ -9,11 +9,13 @@ NO_INCOME_ACCOUNT = "level_without_income_account"
 INDIVIDUAL_AS_BUSINESS = "individual_as_business"
 NO_DISPATCH_RULE = "action_without_dispatch_rule"
 NOT_CARRIED_OVER = "print_setting_not_carried_over"
+INTERNAL_NAME_PRINTED = "internal_level_name_printed"
 UNKNOWN_DISPATCH_RULE = "unknown_dispatch_rule"
 TEXTS_BY_CODE = {
 	DUPLICATE_HOOK: "{0} also handles the event {1} of {2} with its own direct-debit settings, so Forderungsbote leaves that event to it and its mandates and creditor identifier are not used there. Set up direct debit as Forderungsbote documents it and empty the direct-debit setting of {0}, or update {0} so that it gives the event up.",
 	IDLE_TWIN: "Error: {0} still registers the event {1} of {2} but has no direct-debit settings, so its method does nothing and Forderungsbote handles the event. Update {0} so that it gives the event up.",
 	NO_INCOME_ACCOUNT: "The level {0} claims interest or a fee but names no income account; a Dunning of it cannot be submitted.",
+	INTERNAL_NAME_PRINTED: "The levels of {0} print with the print format {1}, which shows the internal name of the level (with the company's abbreviation) as the heading of the letter. Make a print format that prints the field Printed Title, such as the print app's, the default print format of Dunning or name it on the actions of the levels.",
 	NOT_CARRIED_OVER: "Level {1} of the print app's settings for {0}: its {2} is not carried over into the levels of Forderungsbote. Load the German levels for the company, or enter it on the level by hand.",
 	NO_DISPATCH_RULE: "Row {1} of the level {0} says {2} but names no dispatch rule, so nothing sends it automatically. Name the rule of the dispatch app that sends it, or install an app that provides dispatch rules.",
 	UNKNOWN_DISPATCH_RULE: "Row {1} of the level {0} names the dispatch rule {2}, which no app of this site offers. Choose a rule the dispatch app offers, or install it.",

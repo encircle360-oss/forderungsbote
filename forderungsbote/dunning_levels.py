@@ -11,6 +11,7 @@ it, of the automation. Amounts of a case are in the currency of the receivable a
 a Dunning are in its own currency, its fee converted from the currency of the company."""
 
 import json
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -826,6 +827,7 @@ def charge(doc, method: str | None = None) -> None:
 		refuse(levels.UNKNOWN_RULE_CODE, levels.UNKNOWN_RULE, level["interest_start"], level["dunning_type"])
 	deadline = levels.payment_deadline(posting, level["payment_days"])
 	render = str(getdate(doc.payment_deadline) if doc.get("payment_deadline") else None) != str(deadline)
+	render = render or (doc.get("customer_kind") or None) != kind
 	doc.payment_deadline = deadline
 	doc.customer_kind = kind
 	series = level["reference_interest_rate"]
@@ -1200,10 +1202,22 @@ def _print_levels(company: str) -> dict[int, frappe._dict]:
 
 
 def _kept_text(text: str) -> str:
-	"""A level text of the print app as a paragraph of a letter text, with its deadline as the letter prints it."""
+	"""A level text of the print app as a paragraph of a letter text, with its deadline as the letter prints it. The
+	letter text is a template and its editor turns entities back into characters, so the text itself is kept in raw
+	blocks: what looks like a template in it prints as it reads."""
 	from forderungsbote.presets.germany import DEADLINE
 
-	return "<p>" + frappe.utils.escape_html(text).replace("{deadline}", DEADLINE) + "</p>"
+	parts = frappe.utils.escape_html(text).split("{deadline}")
+	return "<p>" + DEADLINE.join(_raw(part) for part in parts) + "</p>"
+
+
+def _raw(text: str) -> str:
+	"""Text that a template prints as it is, even where it holds the tag that would end the raw block."""
+	if not text:
+		return ""
+	closing = re.compile(r"{%-?\s*endraw\s*-?%}")
+	text = closing.sub(lambda match: "{% endraw %}{{ '" + match.group(0) + "' }}{% raw %}", text)
+	return "{% raw %}" + text + "{% endraw %}"
 
 
 def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
@@ -1333,11 +1347,13 @@ def _with_rule(values: dict, rule: str | None) -> dict:
 
 
 @frappe.whitelist()
-def german_level_titles() -> list[str]:
-	"""The titles of the levels of the German preset, for the dialog that loads them."""
+def german_level_titles(company: str | None = None) -> list[str]:
+	"""The titles of the levels loading the German preset creates for the company, for the dialog that offers a
+	dispatch rule for each: the preset's levels and those above them that the print app kept for the company."""
 	from forderungsbote.presets import germany
 
-	return [level.title for level in germany.LEVELS]
+	extra = _final_levels(germany.LEVELS, _print_levels(company)) if company else []
+	return [level.title for level in (*germany.LEVELS, *extra)]
 
 
 @frappe.whitelist(methods=["POST"])

@@ -41,6 +41,10 @@ This app assumes that default by a reminder begins on the day after the payment 
 
 The report **Due Reminders** lists the cases of a company that are due on a day, with the level reached, the level due, since when it is due, the interest, flat sum and total the Dunning would claim, its deadline and the notes on its charges (such as an earlier Dunning whose charges are not carried forward), and the cases held back with their reason; it shows only invoices the user may read. Selected due rows become submitted Dunnings with **Create and Submit Dunnings**, dated as the report shows (a future date is refused); a case that changed since or is refused is named and leaves the others. A second creation for the same case returns the Dunning made first; a draft of it is checked again and submitted, and a draft of the same case with another date is named and refused.
 
+## Printing a Dunning
+
+Forderungsbote ships no print format; printing belongs to the print app. A print format for Dunnings prints the field `letter_title` (Printed Title) as the heading, the body and closing text ERPNext stores, `payment_deadline`, and the interest periods with `series_title`. ERPNext's "Dunning Letter" and Frappe's "Standard" print the name of the Dunning Type as the heading, which carries the company's abbreviation ("1. Mahnung (MHG) - MHG"); so, as a step of setting up, make a print format that prints Printed Title, such as the print app's, the default print format of Dunning (Customize Form) or name it on the actions of the levels. The report Receivables Setup Check names a company whose letters would print the internal name.
+
 ## German presets
 
 **Load German Levels** on the list of Dunning Types creates the levels of the German preset for a company, as defaults to be checked and changed, not as code paths. It needs the income account the charges are booked to.

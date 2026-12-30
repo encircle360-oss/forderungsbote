@@ -118,16 +118,16 @@ BASE_RATE = SeriesPreset(
 	consumer_spread_limit=Decimal(5),
 )
 
-DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
+DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) | e }}"
 BUSINESS_DE = "<p>Sehr geehrte Damen und Herren,</p>"
 BUSINESS_EN = "<p>Dear Sir or Madam,</p>"
-CONSUMER_DE = "<p>Guten Tag {{ customer_name }},</p>"
-CONSUMER_EN = "<p>Dear {{ customer_name }},</p>"
+CONSUMER_DE = "<p>Guten Tag {{ customer_name | e }},</p>"
+CONSUMER_EN = "<p>Dear {{ customer_name | e }},</p>"
 EITHER_DE = (
-	'<p>{% if customer_kind == "Consumer" %}Guten Tag {{ customer_name }},'
+	'<p>{% if customer_kind == "Consumer" %}Guten Tag {{ customer_name | e }},'
 	"{% else %}Sehr geehrte Damen und Herren,{% endif %}</p>"
 )
-EITHER_EN = '<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name }},{% else %}Dear Sir or Madam,{% endif %}</p>'
+EITHER_EN = '<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name | e }},{% else %}Dear Sir or Madam,{% endif %}</p>'
 CLOSING_DE = "<p>Mit freundlichen Grüßen</p>"
 CLOSING_EN = "<p>Kind regards</p>"
 REMINDER_TEXTS = (

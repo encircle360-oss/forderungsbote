@@ -9,6 +9,7 @@ from forderungsbote.findings import (
 	DUPLICATE_HOOK,
 	IDLE_TWIN,
 	INDIVIDUAL_AS_BUSINESS,
+	INTERNAL_NAME_PRINTED,
 	NO_DISPATCH_RULE,
 	NO_INCOME_ACCOUNT,
 	NOT_CARRIED_OVER,
@@ -46,6 +47,38 @@ def print_takeover_gaps() -> None:
 		print(frappe._(TEXTS_BY_CODE[NOT_CARRIED_OVER]).format(*gap))  # noqa: T201 -- the output of install and migrate
 
 
+SHOWS_INTERNAL_NAME = ("Standard", "Dunning Letter")
+"""The print formats of Dunning that print the Dunning Type's name as the heading: Frappe's standard format and
+ERPNext's Dunning Letter."""
+
+
+def default_print_format() -> str | None:
+	"""The default print format of Dunning as Frappe's print view reads it: the DocType's default print format, which
+	Customize Form overrides with a property setter; empty means Standard."""
+	return frappe.get_meta("Dunning").default_print_format or None
+
+
+def _internal_name_printed() -> list[Finding]:
+	"""A company with levels whose letters print with a format that shows the internal name of the level: the default
+	print format of Dunning is one of SHOWS_INTERNAL_NAME, and an action of one of its levels names no other."""
+	default = default_print_format() or "Standard"
+	if default not in SHOWS_INTERNAL_NAME:
+		return []
+	found = []
+	for company in sorted(
+		set(frappe.get_all("Dunning Type", filters={"dunning_level": (">", 0)}, pluck="company"))
+	):
+		names = frappe.get_all(
+			"Dunning Type", filters={"company": company, "dunning_level": (">", 0)}, pluck="name"
+		)
+		formats = frappe.get_all(
+			ACTION, filters={"parenttype": "Dunning Type", "parent": ("in", names)}, pluck="print_format"
+		)
+		if not formats or any((format or default) in SHOWS_INTERNAL_NAME for format in formats):
+			found.append(Finding(INTERNAL_NAME_PRINTED, (company, default)))
+	return found
+
+
 def findings() -> list[Finding]:
 	found = []
 	used = ownership.foreign_settings_used()
@@ -63,6 +96,7 @@ def findings() -> list[Finding]:
 			found.append(Finding(NO_INCOME_ACCOUNT, (row.name,)))
 		found += _dispatch_findings(row.name)
 	found += [Finding(NOT_CARRIED_OVER, gap) for gap in takeover_gaps()]
+	found += _internal_name_printed()
 	for name in individuals_not_marked():
 		found.append(Finding(INDIVIDUAL_AS_BUSINESS, (name,)))
 	return found

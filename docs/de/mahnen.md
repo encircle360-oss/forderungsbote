@@ -1,4 +1,4 @@
-<!-- translated from docs/en/dunning.md sha256 3cde924b0da12bc633ac9b0e87c2740ee0880219e6dba507dd33601f1885bc6c -->
+<!-- translated from docs/en/dunning.md sha256 ec86f3b0b76fefa92c8bd192265fe5f14a981dddb008ac5fbc9523a0ea9332ab -->
 # Mahnen nach Stufen
 
 [English](../en/dunning.md)
@@ -41,6 +41,10 @@ Diese App nimmt an, dass der Verzug durch eine Mahnung am Tag nach dem Ablauf de
 ## Mahnen von Hand
 
 Der Bericht **Fällige Mahnungen** nennt die Fälle eines Unternehmens, die an einem Tag fällig sind, mit der erreichten Stufe, der fälligen Stufe, seit wann sie fällig ist, den Zinsen, der Pauschale und der Summe, die die Mahnung fordern würde, ihrer Frist und den Hinweisen zu ihren Kosten (etwa einer früheren Mahnung, deren Kosten nicht übernommen werden), dazu die zurückgehaltenen Fälle mit ihrem Grund; er zeigt nur Rechnungen, die der Benutzer lesen darf. Ausgewählte fällige Zeilen werden mit **Mahnungen erstellen und buchen** zu gebuchten Mahnungen, datiert wie der Bericht zeigt (ein Datum in der Zukunft wird abgelehnt); ein Fall, der sich seither geändert hat oder abgelehnt wird, wird genannt und lässt die anderen unberührt. Ein zweites Erstellen für denselben Fall gibt die zuerst erstellte Mahnung zurück; ein Entwurf davon wird erneut geprüft und gebucht, und ein Entwurf desselben Falls mit anderem Datum wird genannt und abgelehnt.
+
+## Eine Mahnung drucken
+
+Forderungsbote bringt kein Druckformat mit; das Drucken gehört der Druck-App. Ein Druckformat für Mahnungen druckt das Feld `letter_title` (Gedruckter Titel) als Überschrift, Einleitungs- und Schlusstext, die ERPNext speichert, `payment_deadline` und die Zinszeiträume mit `series_title`. „Dunning Letter“ von ERPNext und „Standard“ von Frappe drucken den Namen der Mahnart als Überschrift, der das Kürzel des Unternehmens trägt („1. Mahnung (MHG) - MHG“); machen Sie deshalb beim Einrichten ein Druckformat, das den Gedruckten Titel druckt, etwa das der Druck-App, zum Standarddruckformat der Mahnung (Formular anpassen) oder nennen Sie es an den Aktionen der Stufen. Der Bericht „Einrichtungsprüfung“ nennt ein Unternehmen, dessen Schreiben den internen Namen drucken würden.
 
 ## Deutsche Vorlagen
 
