@@ -303,9 +303,16 @@ class RetrievalTest(data.SiteTestCase):
 				self.assertEqual(reference_rates.fetch_now(SERIES)["result"], result)
 		self.assertEqual(len(api.reference_rates(SERIES)), len(self.rows) - 1)
 
-	def test_fetch_now_needs_the_retrieval_switched_on(self):
+	def test_fetch_now_works_while_the_daily_retrieval_is_off_and_the_daily_job_leaves_the_series_alone(self):
+		"""A person pressing Fetch Now consents to the one request; the scheduled job asks only where the automatic
+		retrieval is on."""
 		frappe.db.set_value("Reference Interest Rate", SERIES, "automatic_retrieval", 0)
-		self.assertRaises(frappe.ValidationError, reference_rates.fetch_now, SERIES)
+		provider = Answering(self.rows)
+		with self.providers(provider):
+			reference_rates.daily()
+			self.assertEqual(provider.calls, 0)
+			self.assertEqual(reference_rates.fetch_now(SERIES)["result"], Result.ADDED)
+		self.assertEqual(provider.calls, 1)
 
 	def test_the_warnings_name_an_overdue_retrieval_until_it_succeeds(self):
 		frappe.db.set_value(
