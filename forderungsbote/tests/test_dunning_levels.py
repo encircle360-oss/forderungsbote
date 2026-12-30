@@ -447,6 +447,43 @@ def queries(call):
 	return count[0], result
 
 
+class TypesTest(data.SiteTestCase):
+	"""Money and rates cross the interface as Decimal, as the interfaces page promises, never as float."""
+
+	def assert_no_float(self, value, where):
+		if isinstance(value, dict):
+			for key, item in value.items():
+				self.assert_no_float(item, f"{where}.{key}")
+		elif isinstance(value, list | tuple):
+			for index, item in enumerate(value):
+				self.assert_no_float(item, f"{where}[{index}]")
+		else:
+			self.assertNotIsInstance(value, float, where)
+
+	def test_every_function_returns_money_and_rates_as_decimal(self):
+		series()
+		name = level("Muster-Erinnerung", 1, spread=9, fee=5, kind=levels.BUSINESS)
+		invoice = overdue(due=-60)
+		preview = api.preview_dunning(invoice.name, [], name)
+		results = {
+			"preview_dunning": preview,
+			"due_reminders": api.due_reminders(data.COMPANY, include_held=True),
+			"due_reminders of one invoice": api.due_reminders(data.COMPANY, sales_invoice=invoice.name),
+			"dunning_level": api.dunning_level(name),
+			"default_interest": api.default_interest(D(1000), data.days(-30), data.days(0), SERIES, D(9)),
+			"reference_rates": api.reference_rates(SERIES),
+			"reference_rate_on": api.reference_rate_on(SERIES, data.days(0)),
+		}
+		for key, value in results.items():
+			self.assert_no_float(value, key)
+		self.assertTrue(preview["periods"])
+		for period in preview["periods"]:
+			for key in ("outstanding", "reference_rate", "spread", "rate", "amount"):
+				self.assertIsInstance(period[key], D, key)
+		for key in ("flat_sum", "total_interest", "dunning_amount", "grand_total"):
+			self.assertIsInstance(preview[key], D, key)
+
+
 class CostTest(data.SiteTestCase):
 	"""The full scan reads the candidates in a few queries, whatever their number, and the case of one invoice touches
 	only that invoice."""
