@@ -10,7 +10,7 @@ def new_dunning_from_the_invoice(page, documents) -> None:
 	16.64.1 sends a request Frappe 16.60.0 refuses, whose message would cover the dialogs."""
 	page.goto("/desk/dunning", wait_until="domcontentloaded")
 	page.wait_for_function(
-		"() => window.frappe && frappe.model && frappe.model.open_mapped_doc && frappe.get_route()[0] === 'List'"
+		"() => window.frappe && frappe.model && frappe.model.open_mapped_doc && (frappe.get_route() || [])[0] === 'List'"
 	)
 	page.evaluate(
 		"(source) => { frappe.model.open_mapped_doc({method: "
