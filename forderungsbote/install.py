@@ -47,6 +47,10 @@ def require_erpnext() -> None:
 	instead of failing when a Dunning is computed."""
 	import erpnext
 
+	if requirements.too_old(frappe.__version__, requirements.MINIMUM_FRAPPE):
+		frappe.throw(
+			frappe._(requirements.FRAPPE_TOO_OLD).format(requirements.MINIMUM_FRAPPE, frappe.__version__)
+		)
 	if requirements.too_old(erpnext.__version__):
 		frappe.throw(frappe._(requirements.TOO_OLD).format(requirements.MINIMUM_ERPNEXT, erpnext.__version__))
 
@@ -118,23 +122,39 @@ shown."""
 
 
 def make_properties():
+	"""The PROPERTIES as property setters of the app's module; one a person set for the same property stays as it is,
+	and one with the app's value from before the setters were marked is taken as the app's."""
 	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 	for doctype, fieldname, prop, value, kind in PROPERTIES:
-		make_property_setter(
-			doctype,
-			fieldname,
-			prop,
-			value,
-			kind,
-			validate_fields_for_doctype=False,
-			is_system_generated=False,
+		found = frappe.db.get_value(
+			"Property Setter",
+			{"doc_type": doctype, "field_name": fieldname, "property": prop},
+			["name", "module", "value"],
+			as_dict=True,
 		)
+		if found and found.module != ownership.MODULE and found.value != value:
+			continue
+		if not found:
+			found = make_property_setter(
+				doctype,
+				fieldname,
+				prop,
+				value,
+				kind,
+				validate_fields_for_doctype=False,
+				is_system_generated=False,
+			)
+		frappe.db.set_value("Property Setter", found.name, "module", ownership.MODULE, update_modified=False)
 
 
 def remove_properties():
+	"""The app's own property setters; those a person set stay."""
 	for doctype, fieldname, prop, _value, _kind in PROPERTIES:
-		frappe.db.delete("Property Setter", {"doc_type": doctype, "field_name": fieldname, "property": prop})
+		frappe.db.delete(
+			"Property Setter",
+			{"doc_type": doctype, "field_name": fieldname, "property": prop, "module": ownership.MODULE},
+		)
 
 
 def make_custom_fields():

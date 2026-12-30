@@ -123,8 +123,13 @@ def execute(filters=None):
 	page = max(int(filters.get("page") or 1), 1)
 	cases = dunning_levels.due_reminders(filters.company, day, minimum, include_held=True)
 	pages = max(-(-len(cases) // PAGE_SIZE), 1)
+	shown = cases[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+	drafts = dunning_levels.drafts_of(
+		{case["sales_invoice"] for case in shown}, {case["dunning_type"] for case in shown}
+	)
+	future = day > getdate()
 	rows = []
-	for case in cases[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]:
+	for case in shown:
 		row = {
 			**case,
 			"outstanding": float(case["outstanding"]),
@@ -132,7 +137,14 @@ def execute(filters=None):
 		}
 		row["state"] = _(levels.STATE_LABELS[case["state"]])
 		row["customer_kind"] = _(case["customer_kind"])
-		if case["state"] == levels.DUE:
+		draft = drafts.get((case["sales_invoice"], case["dunning_type"]))
+		if case["state"] == levels.DUE and future:
+			row["state"] = _(levels.FUTURE).format(frappe.utils.formatdate(day))
+		elif case["state"] == levels.DUE and draft and draft.posting_date != day:
+			row["state"] = _(levels.DRAFT_EXISTS).format(
+				draft.name, frappe.utils.formatdate(draft.posting_date)
+			)
+		elif case["state"] == levels.DUE:
 			try:
 				preview = dunning_levels.preview_case(
 					case["sales_invoice"], case["payment_schedules"], case["dunning_type"], day

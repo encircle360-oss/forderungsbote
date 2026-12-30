@@ -1,5 +1,5 @@
 // A Dunning of a level shows the warnings of its reference rate, why its interest cannot be computed, and the
-// Dunnings it superseded (forderungsbote/dunning_levels.py).
+// Dunnings it superseded; a draft can render its letter text again (forderungsbote/dunning_levels.py).
 frappe.ui.form.on("Dunning", {
 	refresh(frm) {
 		if (frm.doc.interest_problem) {
@@ -7,6 +7,14 @@ frappe.ui.form.on("Dunning", {
 		}
 		if (!frm.doc.dunning_type) {
 			return;
+		}
+		if (frm.doc.docstatus === 0 && !frm.is_new()) {
+			frm.add_custom_button(__("Render Letter Again"), () => {
+				frappe.call({
+					method: "forderungsbote.dunning_levels.render_letter_again",
+					args: { dunning: frm.doc.name },
+				}).then(() => frm.reload_doc());
+			});
 		}
 		frappe.call({
 			method: "forderungsbote.dunning_levels.warnings_of_level",

@@ -288,3 +288,17 @@ Page {0} of {1} ({2} cases),Seite {0} von {1} ({2} Fälle)
 Preview Letter Texts,Texte als Vorschau
 Supersedes {0},Löst ab: {0}
 "The default Dunning Type of {0} is {1}, which has no level, so a Dunning made from an invoice starts without one. Load German Levels offers to make the payment reminder the default; or untick Default on {1}.","Die Standard-Mahnart von {0} ist {1}, die keine Stufe hat; eine aus einer Rechnung erstellte Mahnung beginnt deshalb ohne Stufe. „Deutsche Mahnstufen laden“ bietet an, die Zahlungserinnerung zur Standard-Mahnart zu machen; oder entfernen Sie bei {1} den Haken „Standard“."
+Forderungsbote needs Frappe {0} or later; this site has Frappe {1}. Update Frappe first.,Forderungsbote braucht Frappe {0} oder neuer; diese Site hat Frappe {1}. Aktualisieren Sie zuerst Frappe.
+Language the existing texts are written in,"Sprache, in der die vorhandenen Texte geschrieben sind"
+Letter Fingerprint,Fingerabdruck des Textes
+"The words of the letter text as it was last rendered, by which a hand edit is recognised.","Die Wörter des Textes, wie er zuletzt gerendert wurde, an denen eine Änderung von Hand erkannt wird."
+Letter Text Not Renewed,Text nicht erneuert
+Next,Weiter
+Render Letter Again,Text neu rendern
+"The letter text was edited by hand and no longer follows what this Dunning claims. Check it and save it, or use Render Letter Again, before submitting.","Der Text wurde von Hand geändert und folgt nicht mehr dem, was diese Mahnung fordert. Prüfen und speichern Sie ihn, oder nutzen Sie „Text neu rendern“, bevor Sie buchen."
+The print app kept texts or titles of its own for this company; they are taken over only into the letters in this language.,Die Druck-App führte für dieses Unternehmen eigene Texte oder Titel; sie werden nur in die Schreiben in dieser Sprache übernommen.
+"What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until the text is checked and saved, or rendered again.","Was diese Mahnung fordert, hat sich geändert, nachdem ihr Text von Hand bearbeitet wurde; der Text wurde behalten. Sie kann nicht gebucht werden, bis der Text geprüft und gespeichert oder neu gerendert ist."
+"What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Check it, or use Render Letter Again to replace it with the text of the level.","Was diese Mahnung fordert, hat sich geändert, ihr Text wurde aber von Hand bearbeitet und deshalb nicht erneuert. Prüfen Sie ihn, oder nutzen Sie „Text neu rendern“, um ihn durch den Text der Stufe zu ersetzen."
+{0} is not a draft; only the letter of a draft can be rendered again.,{0} ist kein Entwurf; nur der Text eines Entwurfs kann neu gerendert werden.
+"{0}: not run, run it again","{0}: nicht gelaufen, erneut ausführen"
+{0}: undone,{0}: rückgängig gemacht

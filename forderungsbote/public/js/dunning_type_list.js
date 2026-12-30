@@ -11,6 +11,7 @@ frappe.listview_settings["Dunning Type"] = Object.assign(frappe.listview_setting
 						income_account: values.income_account,
 						dispatch_rules: JSON.stringify(chosen),
 						take_default: values.take_default ? 1 : 0,
+						written_in: values.written_in || null,
 					},
 				});
 				const names = response.message || [];
@@ -19,6 +20,40 @@ frappe.listview_settings["Dunning Type"] = Object.assign(frappe.listview_setting
 					__("Load German Levels"),
 				);
 				listview.refresh();
+			} catch (error) {
+				// The server has shown why; nothing is left to handle here.
+			}
+		};
+
+		const ask_language = async (values) => {
+			try {
+				const choice = (
+					await frappe.call({
+						method: "forderungsbote.dunning_levels.takeover_choice",
+						args: { company: values.company },
+					})
+				).message;
+				if (!choice.has_texts) {
+					return ask_rules(values);
+				}
+				frappe.prompt(
+					[
+						{
+							fieldname: "written_in",
+							fieldtype: "Select",
+							options: choice.languages,
+							default: choice.default,
+							reqd: 1,
+							label: __("Language the existing texts are written in"),
+							description: __(
+								"The print app kept texts or titles of its own for this company; they are taken over only into the letters in this language."
+							),
+						},
+					],
+					(picked) => ask_rules(Object.assign(values, picked)),
+					__("Load German Levels"),
+					__("Next"),
+				);
 			} catch (error) {
 				// The server has shown why; nothing is left to handle here.
 			}
@@ -90,7 +125,7 @@ frappe.listview_settings["Dunning Type"] = Object.assign(frappe.listview_setting
 						),
 					},
 				],
-				ask_rules,
+				ask_language,
 				__("Load German Levels"),
 				__("Load"),
 			);

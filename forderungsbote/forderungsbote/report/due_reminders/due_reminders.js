@@ -67,9 +67,12 @@ frappe.query_reports["Due Reminders"] = {
 				const result = response.message;
 				const links = result.created.map((name) => frappe.utils.get_form_link("Dunning", name, true));
 				const failed = result.failed.map((row) => `${row[0]}: ${row[2]}`);
-				const lines = [result.message, links.join(", "), ...failed].filter(Boolean);
+				const lost = (result.lost || []).map((name) => __("{0}: undone", [name]));
+				const not_run = (result.not_run || []).map((row) => __("{0}: not run, run it again", [row[0]]));
+				const lines = [result.message, links.join(", "), ...failed, ...lost, ...not_run].filter(Boolean);
 				frappe.msgprint(lines.join("<br>"));
 				report.refresh();
-			});
+			})
+			.catch(() => report.refresh());
 	},
 };
