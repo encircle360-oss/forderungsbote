@@ -6,12 +6,7 @@ from urllib.parse import quote
 
 
 def new_dunning_from_the_invoice(page, documents) -> None:
-	"""Maps the invoice to a new Dunning as the invoice's button does, from the Dunning list: the invoice form of ERPNext
-	16.64.1 sends a request Frappe 16.60.0 refuses, whose message would cover the dialogs."""
-	page.goto("/desk/dunning", wait_until="domcontentloaded")
-	page.wait_for_function(
-		"() => window.frappe && frappe.model && frappe.model.open_mapped_doc && (frappe.get_route() || [])[0] === 'List'"
-	)
+	open_form(page, "sales-invoice", documents["open_invoice"])
 	page.evaluate(
 		"(source) => { frappe.model.open_mapped_doc({method: "
 		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
@@ -174,3 +169,25 @@ def test_an_untouched_draft_stays_untouched_after_a_change_of_type(page, documen
 	page.evaluate("() => { cur_frm.save(); }")
 	page.wait_for_function("() => !cur_frm.is_dirty() && !cur_frm.doc.__unsaved")
 	assert page.evaluate("() => cur_frm.doc.letter_outdated") == 0
+
+
+def test_an_edit_survives_an_erpnext_that_renamed_its_letter_event(page, documents):
+	"""Stands for a later ERPNext whose form refills the letter from another handler than the one the app replaces:
+	the app's own fill is off, a stand-in refills the text on a change of language; the edit is put back and asked
+	about."""
+	new_dunning_with_letter(page, documents)
+	page.evaluate(
+		"""() => {
+			forderungsbote.letter.erpnext_handlers_removed = 0;
+			frappe.ui.form.on('Dunning', {
+				language(frm) {
+					frm.call('get_dunning_letter_text').then(() => frm.refresh_fields());
+				},
+			});
+		}"""
+	)
+	page.evaluate("() => { cur_frm.doc.body_text = '<p>Muster-Text von Hand</p>'; }")
+	page.evaluate("() => { cur_frm.set_value('language', 'en'); }")
+	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
+	answer_no(page)
+	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")

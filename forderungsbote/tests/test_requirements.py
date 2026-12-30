@@ -33,8 +33,9 @@ class MinimumTest(TestCase):
 				self.assertEqual(requirements.problem(version), found)
 
 	def test_an_older_frappe_is_refused(self):
-		self.assertEqual(requirements.problem("16.59.0", requirements.MINIMUM_FRAPPE), requirements.OLD)
-		self.assertIsNone(requirements.problem("16.60.0", requirements.MINIMUM_FRAPPE))
+		self.assertEqual(requirements.problem("16.60.0", requirements.MINIMUM_FRAPPE), requirements.OLD)
+		self.assertEqual(requirements.problem("16.62.2", requirements.MINIMUM_FRAPPE), requirements.OLD)
+		self.assertIsNone(requirements.problem("16.63.0", requirements.MINIMUM_FRAPPE))
 		self.assertIn("develop", requirements.UNREADABLE_TEXT.format("Frappe", "develop", "16.60.0"))
 
 	def test_the_refusal_names_the_minimum_and_the_version_found(self):
@@ -55,3 +56,11 @@ class MinimumTest(TestCase):
 		self.assertIn(f"v{requirements.MINIMUM_ERPNEXT}", workflow)
 		self.assertIn(f"v{requirements.MINIMUM_FRAPPE}", workflow)
 		self.assertIn("version-16", workflow)
+
+	def test_frappe_refusal_says_why_the_minimum_is_needed(self):
+		self.assertIn("QUERY", requirements.FRAPPE_TOO_OLD)
+
+	def test_the_current_version_is_also_checked_every_week(self):
+		workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
+		self.assertIn("schedule:", workflow)
+		self.assertIn("if: failure() && github.event_name == 'schedule'", workflow)
