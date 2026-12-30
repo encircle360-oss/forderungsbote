@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 e8f7393a333a93404ad179709a5c401f38cc4aab24fe0262f9700203ba845e8b -->
+<!-- translated from README.md sha256 3e3445b3e7abcbccceaa938a421ada142a27dba92fe3b54d963119090791f326 -->
 <div align="center">
 
 <img src="forderungsbote/public/images/forderungsbote-logo.svg" alt="Das Zeichen von Forderungsbote: eine Rechnung mit einer Uhr daneben" width="80">
@@ -35,7 +35,7 @@ Forderungsbote führt, was mit einer Ausgangsrechnung geschieht, wenn sie gestel
 
 ## Stand
 
-**Status: in Entwicklung, noch nicht einsatzfähig.** Die App installiert sich auf einer Site mit ERPNext 16 und zeigt ihren Arbeitsbereich mit dem Block „Über Forderungsbote“. Die [SEPA-Lastschrift](docs/de/sepa-lastschrift.md) ist gebaut: Mandate, die Gläubiger-Identifikationsnummer, die Markierung an der Zahlungsart, das Mandat jeder Rechnung und die Lastschrift in ihrer E-Rechnung. Die Seite [Schnittstellen](docs/de/schnittstellen.md) nennt den Vertrag für Referenzzinssatz und Mahnen nach Stufen, die folgen.
+**Status: in Entwicklung, noch nicht einsatzfähig.** Die App installiert sich auf einer Site mit ERPNext 16 und zeigt ihren Arbeitsbereich mit dem Block „Über Forderungsbote“. Gebaut sind die [SEPA-Lastschrift](docs/de/sepa-lastschrift.md) (Mandate, die Gläubiger-Identifikationsnummer, die Markierung an der Zahlungsart, das Mandat jeder Rechnung und die Lastschrift in ihrer E-Rechnung), der [Referenzzinssatz](docs/de/referenzzinssatz.md) (Reihen für die ganze Site, der deutsche Basiszinssatz seit 2002 mit seinem Abruf bei der Deutschen Bundesbank und Verzugszinsen, geteilt an jeder Änderung des Satzes) und das [Mahnen nach Stufen](docs/de/mahnen.md) (die Mahnart von ERPNext als Stufe, die für jede Stufe fälligen Forderungen, die Mahnung mit Zinsen je Saldo und Satz und ihrer Pauschale, der Bericht „Fällige Mahnungen“ und die deutschen Vorlagen). Die Seite [Schnittstellen](docs/de/schnittstellen.md) nennt, worauf sich andere Apps verlassen dürfen.
 
 ## Voraussetzungen
 
@@ -67,6 +67,7 @@ Forderungsbote setzt nur ERPNext voraus und importiert keine andere App; die App
 - [Schnittstellen](docs/de/schnittstellen.md): worauf sich andere Apps verlassen dürfen, mit dem Stand jedes Teils
 - [SEPA-Lastschrift](docs/de/sepa-lastschrift.md): Mandate, Gläubiger-Identifikationsnummer, das Mandat einer Rechnung und die Lastschrift in ihrer E-Rechnung
 - [Referenzzinssatz und Verzugszinsen](docs/de/referenzzinssatz.md): Reihen, der deutsche Basiszinssatz und sein Abruf, Zinsen je Zeitraum, Verzugsbeginn und Pauschale
+- [Mahnen nach Stufen](docs/de/mahnen.md): Stufen, fällige Forderungen, die Kosten einer Mahnung, Mahnen von Hand und deutsche Vorlagen
 - [Entwicklung](docs/de/entwicklung.md): Tests, Linter, Übersetzungen und wie eine Änderung auf `main` kommt
 - [Haftungsausschluss](docs/de/haftungsausschluss.md): ohne Gewähr, keine Rechts- oder Steuerberatung, Verantwortung für jede Forderung
 - [Mitwirken](CONTRIBUTING.md), [Hinweise für Coding-Agenten](AGENTS.md), [Sicherheit](SECURITY.md)

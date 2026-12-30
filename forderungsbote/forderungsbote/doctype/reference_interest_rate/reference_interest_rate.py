@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import formatdate
 
 from forderungsbote import rates, reference_rates
+from forderungsbote.levels import ALL, CONSUMER, NO_CONSUMER_LIMIT
 
 
 class ReferenceInterestRate(Document):
@@ -23,3 +24,12 @@ class ReferenceInterestRate(Document):
 			frappe.throw(_(rates.UNKNOWN_PROVIDER).format(self.provider))
 		if self.automatic_retrieval and not self.series_key:
 			frappe.throw(_(rates.NO_SERIES_KEY))
+		if (
+			not self.consumer_spread_limit
+			and not self.is_new()
+			and frappe.db.exists(
+				"Dunning Type",
+				{"reference_interest_rate": self.name, "customer_kind": ("in", (ALL, CONSUMER))},
+			)
+		):
+			frappe.throw(_(NO_CONSUMER_LIMIT).format(self.title))

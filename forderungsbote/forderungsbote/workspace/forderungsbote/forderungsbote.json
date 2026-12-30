@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"fbshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"SEPA Mandates\", \"col\": 12}}, {\"id\": \"fbcard002\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 6}}, {\"id\": \"fbcard003\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 6}}, {\"id\": \"fbspace004\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"fbabout005\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Forderungsbote\", \"col\": 12}}]",
+ "content": "[{\"id\": \"fbshort001\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Due Reminders\", \"col\": 4}}, {\"id\": \"fbshort002\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dunnings\", \"col\": 4}}, {\"id\": \"fbshort003\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"SEPA Mandates\", \"col\": 4}}, {\"id\": \"fbcard004\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 6}}, {\"id\": \"fbcard005\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 6}}, {\"id\": \"fbspace006\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"fbabout007\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Über Forderungsbote\", \"col\": 12}}]",
  "creation": "2026-12-29 12:00:00.000000",
  "custom_blocks": [
   {
@@ -21,9 +21,20 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Setup",
-   "link_count": 2,
+   "link_count": 3,
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "icon": "list-ordered",
+   "is_query_report": 0,
+   "label": "Dunning Levels",
+   "link_count": 0,
+   "link_to": "Dunning Type",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
   },
   {
    "hidden": 0,
@@ -51,9 +62,21 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Reports",
-   "link_count": 1,
+   "link_count": 2,
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "icon": "bell-ring",
+   "is_query_report": 1,
+   "label": "Due Reminders",
+   "link_count": 0,
+   "link_to": "Due Reminders",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link",
+   "report_ref_doctype": "Dunning"
   },
   {
    "hidden": 0,
@@ -94,6 +117,20 @@
  ],
  "sequence_id": 33.0,
  "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Due Reminders",
+   "link_to": "Due Reminders",
+   "type": "Report"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Dunnings",
+   "link_to": "Dunning",
+   "type": "DocType"
+  },
   {
    "color": "Grey",
    "doc_view": "List",

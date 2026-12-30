@@ -75,7 +75,8 @@ def rules() -> list:
 
 
 def ensure_series(series) -> None:
-	"""A series of a preset with every value it ships that the series lacks; a value it holds stays as it is."""
+	"""A series of a preset with every value it ships that the series lacks, and its highest consumer spread where the
+	series has none; a value it holds stays as it is."""
 	if not frappe.db.exists(DOCTYPE, series.title):
 		frappe.get_doc(
 			{
@@ -86,15 +87,19 @@ def ensure_series(series) -> None:
 				"provider": series.provider if series.provider in providers() else None,
 				"series_key": series.series_key,
 				"day_count_convention": series.day_count,
+				"consumer_spread_limit": float(series.consumer_spread_limit or 0),
 				"values": [{"valid_from": row.valid_from, "rate": float(row.rate)} for row in series.values],
 			}
 		).insert(ignore_permissions=True)
 		return
 	doc = frappe.get_doc(DOCTYPE, series.title)
 	lacking = rates.lacking(rows_of(doc), series.values)
-	if lacking:
+	limit = not doc.get("consumer_spread_limit") and series.consumer_spread_limit
+	if lacking or limit:
 		for row in lacking:
 			doc.append("values", {"valid_from": row.valid_from, "rate": float(row.rate)})
+		if limit:
+			doc.consumer_spread_limit = float(series.consumer_spread_limit)
 		doc.save(ignore_permissions=True)
 
 

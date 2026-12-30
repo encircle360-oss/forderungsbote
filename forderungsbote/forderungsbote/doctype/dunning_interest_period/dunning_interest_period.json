@@ -1,0 +1,115 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "sales_invoice",
+  "payment_schedule",
+  "from_date",
+  "to_date",
+  "days",
+  "outstanding",
+  "reference_rate",
+  "spread",
+  "rate",
+  "amount",
+  "carried_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "label": "Sales Invoice",
+   "options": "Sales Invoice",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_schedule",
+   "fieldtype": "Data",
+   "label": "Payment Schedule",
+   "read_only": 1
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "From",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "To",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "days",
+   "fieldtype": "Int",
+   "label": "Days",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding",
+   "fieldtype": "Currency",
+   "label": "Outstanding",
+   "read_only": 1,
+   "options": "currency"
+  },
+  {
+   "fieldname": "reference_rate",
+   "fieldtype": "Float",
+   "label": "Reference Rate (%)",
+   "precision": "4",
+   "read_only": 1
+  },
+  {
+   "fieldname": "spread",
+   "fieldtype": "Float",
+   "label": "Spread (Percentage Points)",
+   "precision": "4",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rate",
+   "fieldtype": "Float",
+   "label": "Rate (%)",
+   "precision": "4",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Interest",
+   "in_list_view": 1,
+   "read_only": 1,
+   "options": "currency"
+  },
+  {
+   "fieldname": "carried_from",
+   "fieldtype": "Link",
+   "label": "Carried From",
+   "options": "Dunning",
+   "read_only": 1,
+   "description": "An earlier Dunning of the same rows whose unpaid charges this Dunning carries forward, so that it never claims less than that one."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Forderungsbote",
+ "name": "Dunning Interest Period",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

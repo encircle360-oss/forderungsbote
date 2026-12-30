@@ -3,7 +3,8 @@ registers series of reference rates with the values it ships, rules for the star
 dunning levels. The hook forderungsbote_presets names the presets of a site; Forderungsbote ships the German one
 (forderungsbote/presets/germany.py), and another app may add its own."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from decimal import Decimal
 
 from forderungsbote.claim import Rule
 from forderungsbote.rates import Rate
@@ -22,6 +23,45 @@ class SeriesPreset:
 	day_count: str
 	values: tuple[Rate, ...]
 	source: str = ""
+	consumer_spread_limit: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Text:
+	"""A letter text of a level in one language, as ERPNext's Dunning Letter Text holds it (a Jinja template over the
+	fields of the Dunning)."""
+
+	language: str
+	body: str
+	closing: str
+
+
+@dataclass(frozen=True, slots=True)
+class Action:
+	action: str
+	execution: str
+
+
+@dataclass(frozen=True, slots=True)
+class LevelPreset:
+	"""A dunning level as a preset ships it: the title of its Dunning Type and the values of its level fields."""
+
+	title: str
+	number: int
+	customer_kind: str
+	wait_days: int
+	payment_days: int
+	fee: Decimal = Decimal(0)
+	series: str | None = None
+	spread: Decimal = Decimal(0)
+	interest_start: str = ""
+	flat_sum_basis: str = ""
+	actions: tuple[Action, ...] = ()
+	texts: tuple[Text, ...] = ()
+
+	@property
+	def charged(self) -> bool:
+		return bool(self.fee) or self.series is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,4 +69,4 @@ class Preset:
 	name: str
 	series: tuple[SeriesPreset, ...] = ()
 	rules: tuple[Rule, ...] = ()
-	levels: tuple = field(default=())
+	levels: tuple[LevelPreset, ...] = ()

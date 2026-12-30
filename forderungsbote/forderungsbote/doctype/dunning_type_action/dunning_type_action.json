@@ -1,0 +1,60 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "action",
+  "channel",
+  "print_format",
+  "execution"
+ ],
+ "fields": [
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Action",
+   "options": "Send by E-Mail\nSend by Post\nHand Over to Collection",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "channel",
+   "fieldtype": "Autocomplete",
+   "label": "Channel",
+   "in_list_view": 1,
+   "description": "A channel an app declares for sending; empty: the sending app chooses."
+  },
+  {
+   "fieldname": "print_format",
+   "fieldtype": "Link",
+   "label": "Print Format",
+   "options": "Print Format",
+   "in_list_view": 1,
+   "description": "Empty: the default print format of the Dunning."
+  },
+  {
+   "fieldname": "execution",
+   "fieldtype": "Select",
+   "label": "Execution",
+   "options": "By Confirmation\nAutomatic",
+   "default": "By Confirmation",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Forderungsbote",
+ "name": "Dunning Type Action",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
