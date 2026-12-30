@@ -10,7 +10,7 @@ from unittest import mock
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import flt
+from frappe.utils import flt, getdate
 
 from forderungsbote import api, checks, claim, dunning_levels, install, levels
 from forderungsbote.dunning_levels import DunningRefused
@@ -1987,6 +1987,52 @@ class UnsavedFormTest(data.SiteTestCase):
 		found = dunning_levels.render_unsaved_letter(frappe.as_json(dunning.as_dict()))
 		self.assertNotIn("Muster-Text von Hand", found["body_text"])
 		self.assertIn(frappe.utils.formatdate(found["payment_deadline"]), found["body_text"])
+
+
+class SavedDraftFormTest(data.SiteTestCase):
+	def letter_level(self) -> str:
+		name = level("Muster-Erinnerung", 1)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie bis zum " + germany.DEADLINE + ".</p>",
+					}
+				]
+			}
+		).save()
+		return name
+
+	def test_the_form_learns_whether_a_draft_text_was_edited(self):
+		draft = frappe.get_doc(
+			"Dunning", api.make_dunning(overdue(language="de").name, [], self.letter_level())
+		)
+		draft.run_method("onload")
+		self.assertFalse(draft.get_onload().get("letter_edited"))
+		draft.body_text += "<p>Muster-Zusatz von Hand.</p>"
+		draft.save()
+		draft = frappe.get_doc("Dunning", draft.name)
+		draft.run_method("onload")
+		self.assertTrue(draft.get_onload().get("letter_edited"))
+
+	def test_a_draft_gets_the_letter_of_its_changed_state_without_anything_written(self):
+		draft = frappe.get_doc(
+			"Dunning", api.make_dunning(overdue(language="de").name, [], self.letter_level())
+		)
+		values = draft.as_dict()
+		values["posting_date"] = data.days(-1)
+		found = dunning_levels.render_unsaved_letter(frappe.as_json(values))
+		self.assertNotEqual(getdate(found["payment_deadline"]), getdate(draft.payment_deadline))
+		self.assertIn(frappe.utils.formatdate(found["payment_deadline"]), found["body_text"])
+		self.assertEqual(
+			found["letter_fingerprint"],
+			dunning_levels._fingerprint(
+				frappe._dict(body_text=found["body_text"], closing_text=found["closing_text"])
+			),
+		)
+		self.assertEqual(frappe.db.get_value("Dunning", draft.name, "posting_date"), data.days(0))
 
 
 class FirstSaveTest(data.SiteTestCase):

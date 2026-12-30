@@ -1,6 +1,6 @@
 """The documents the browser tests open, on the CI's site after the Frappe tests: the German levels of the company of
-the tests, an overdue invoice, a draft whose hand-edited text no longer follows its claim, and an invoice with an
-untouched draft of the same day. Committed; their names go as JSON into the file `path` for the browser tests.
+the tests, an overdue invoice, a draft whose hand-edited text no longer follows its claim, an invoice with an
+untouched draft of the same day, a draft with a saved hand edit and another untouched draft. Committed; their names go as JSON into the file `path` for the browser tests.
 
 	bench --site test_site execute forderungsbote.tests.e2e_data.make --kwargs "{'path': 'e2e.json'}"
 """
@@ -35,6 +35,17 @@ def make(path: str) -> None:
 	marked.save()
 	drafted = data.invoice(1000, due=-40, language="de", submit=True)
 	draft = dunning_levels.make_dunning(drafted.name, [], reminder)
+	edited = frappe.get_doc(
+		"Dunning",
+		dunning_levels.make_dunning(
+			data.invoice(1000, due=-40, language="de", submit=True).name, [], reminder
+		),
+	)
+	edited.body_text += "<p>Muster-Zusatz von Hand.</p>"
+	edited.save()
+	untouched = dunning_levels.make_dunning(
+		data.invoice(1000, due=-40, language="de", submit=True).name, [], reminder
+	)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the browser reads in requests of its own
 	Path(path).write_text(
 		frappe.as_json(
@@ -45,6 +56,8 @@ def make(path: str) -> None:
 				"marked": marked.name,
 				"drafted_invoice": drafted.name,
 				"draft": draft,
+				"edited": edited.name,
+				"untouched": untouched,
 			}
 		),
 		encoding="utf-8",

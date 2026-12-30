@@ -96,6 +96,20 @@ def new_dunning_with_letter(page, documents) -> None:
 	)
 
 
+def answer_no(page) -> None:
+	page.locator(".modal.show").get_by_role("button", name="Nein").click()
+	page.wait_for_function("() => !document.querySelector('.modal.show')")
+
+
+def answered(page) -> int:
+	return page.evaluate("() => forderungsbote.letter.answered")
+
+
+def choose_the_type_again(page, documents) -> None:
+	page.evaluate("() => cur_frm.set_value('dunning_type', '')")
+	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
+
+
 def edit_and_choose_the_type_again(page, documents) -> None:
 	page.evaluate("() => { cur_frm.doc.body_text = '<p>Muster-Text von Hand</p>'; }")
 	page.evaluate("() => cur_frm.set_value('dunning_type', '')")
@@ -106,8 +120,7 @@ def edit_and_choose_the_type_again(page, documents) -> None:
 def test_an_edit_made_before_the_type_changes_is_kept_when_the_person_says_so(page, documents):
 	new_dunning_with_letter(page, documents)
 	edit_and_choose_the_type_again(page, documents)
-	page.locator(".modal.show").get_by_role("button", name="Nein").click()
-	page.wait_for_timeout(1000)
+	answer_no(page)
 	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")
 
 
@@ -119,3 +132,48 @@ def test_an_edit_made_before_the_type_changes_is_replaced_when_the_person_says_s
 	assert page.evaluate(
 		"() => cur_frm.doc.body_text.includes(frappe.datetime.str_to_user(cur_frm.doc.payment_deadline))"
 	)
+
+
+def test_the_app_fills_the_letter_in_place_of_erpnext(page, documents):
+	"""ERPNext's own handler of the form event get_dunning_letter_text would replace the text unasked; it is found and
+	replaced, and no other handler of the event is touched."""
+	open_form(page, "dunning", documents["marked"])
+	assert page.evaluate("() => forderungsbote.letter.erpnext_handlers_removed") == 1
+
+
+def test_an_edit_in_an_unsaved_form_is_kept_on_a_change_of_language(page, documents):
+	new_dunning_with_letter(page, documents)
+	page.evaluate("() => { cur_frm.doc.body_text = '<p>Muster-Text von Hand</p>'; }")
+	page.evaluate("() => { cur_frm.set_value('language', 'en'); }")
+	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
+	answer_no(page)
+	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")
+
+
+def test_a_saved_edit_is_kept_on_a_change_of_type(page, documents):
+	open_form(page, "dunning", documents["edited"])
+	before = page.evaluate("() => cur_frm.doc.body_text")
+	choose_the_type_again(page, documents)
+	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
+	answer_no(page)
+	assert page.evaluate("() => cur_frm.doc.body_text") == before
+
+
+def test_a_saved_edit_is_kept_on_a_change_of_language(page, documents):
+	open_form(page, "dunning", documents["edited"])
+	before = page.evaluate("() => cur_frm.doc.body_text")
+	page.evaluate("() => { cur_frm.set_value('language', 'en'); }")
+	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
+	answer_no(page)
+	assert page.evaluate("() => cur_frm.doc.body_text") == before
+
+
+def test_an_untouched_draft_stays_untouched_after_a_change_of_type(page, documents):
+	open_form(page, "dunning", documents["untouched"])
+	count = answered(page)
+	choose_the_type_again(page, documents)
+	page.wait_for_function("(count) => forderungsbote.letter.answered > count", arg=count)
+	assert page.locator(".modal.show").count() == 0
+	page.evaluate("() => { cur_frm.save(); }")
+	page.wait_for_function("() => !cur_frm.is_dirty() && !cur_frm.doc.__unsaved")
+	assert page.evaluate("() => cur_frm.doc.letter_outdated") == 0
