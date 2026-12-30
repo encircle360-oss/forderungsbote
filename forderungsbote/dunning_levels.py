@@ -358,30 +358,87 @@ def _check_level(dunning_type: str, company: str, customer: str) -> dict:
 	return level
 
 
-def _existing(sales_invoice: str, rows: list[str], dunning_type: str) -> list[frappe._dict]:
+def _existing(
+	sales_invoice: str, rows: list[str], dunning_type: str, lock: bool = False
+) -> list[frappe._dict]:
 	"""The Dunnings not cancelled of the type for exactly these rows of the invoice, or for any of its rows where none
-	are named, with their date and state, the oldest first."""
-	found = []
-	for row in frappe.get_all(
-		DUNNING,
-		filters={"dunning_type": dunning_type, "docstatus": ("<", 2)},
-		fields=["name", "posting_date", "docstatus"],
-		order_by="creation asc",
-	):
-		named = frappe.get_all(
-			OVERDUE_PAYMENT,
-			filters={"parent": row.name, "parenttype": DUNNING},
-			fields=["sales_invoice", "payment_schedule"],
+	are named, with their date and state, the oldest first; one query, a locking read where `lock` is set, so that a
+	transaction that read before it took the lock on the invoice still sees a Dunning another one committed since."""
+	dunning = frappe.qb.DocType(DUNNING)
+	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
+	theirs = (
+		frappe.qb.from_(payment)
+		.select(payment.parent)
+		.where(payment.parenttype == DUNNING)
+		.where(payment.sales_invoice == sales_invoice)
+	)
+	query = (
+		frappe.qb.from_(payment)
+		.join(dunning)
+		.on(dunning.name == payment.parent)
+		.select(
+			dunning.name,
+			dunning.posting_date,
+			dunning.docstatus,
+			dunning.creation,
+			payment.sales_invoice,
+			payment.payment_schedule,
 		)
-		if {item.sales_invoice for item in named} != {sales_invoice}:
-			continue
-		if not rows or sorted(item.payment_schedule or levels.WHOLE_INVOICE for item in named) == sorted(
-			rows
-		):
-			found.append(
-				frappe._dict(name=row.name, posting_date=getdate(row.posting_date), docstatus=row.docstatus)
-			)
-	return found
+		.where(payment.parenttype == DUNNING)
+		.where(dunning.dunning_type == dunning_type)
+		.where(dunning.docstatus < 2)
+		.where(dunning.name.isin(theirs))
+	)
+	if lock:
+		query = query.for_update()
+	grouped: dict[str, frappe._dict] = {}
+	for row in query.run(as_dict=True):
+		found = grouped.setdefault(
+			row.name,
+			frappe._dict(
+				name=row.name,
+				posting_date=getdate(row.posting_date),
+				docstatus=row.docstatus,
+				creation=str(row.creation),
+				invoices=set(),
+				rows=[],
+			),
+		)
+		found.invoices.add(row.sales_invoice)
+		found.rows.append(row.payment_schedule or levels.WHOLE_INVOICE)
+	return [
+		found
+		for found in sorted(grouped.values(), key=lambda item: (item.creation, item.name))
+		if found.invoices == {sales_invoice} and (not rows or sorted(found.rows) == sorted(rows))
+	]
+
+
+def _plan(
+	sales_invoice: str,
+	rows: list[str],
+	dunning_type: str,
+	day: date,
+	expected_outstanding=None,
+	expected_level_reached=None,
+	lock: bool = False,
+) -> tuple[frappe._dict | None, levels.Case | None]:
+	"""What make_dunning would do for the case, the one path for it and the preview: the Dunning of the same case and
+	day that exists (then nothing new is made; a draft of it is checked again), or the case to make it for; refusals
+	with their codes for a future date, a draft of the case on another day and a case not due as expected."""
+	if day > getdate():
+		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
+	if lock:
+		frappe.db.get_value(INVOICE, sales_invoice, "name", for_update=True)
+	draft = None
+	for found in _existing(sales_invoice, rows, dunning_type, lock=lock):
+		if found.posting_date == day and found.docstatus == 1:
+			return found, None
+		if found.docstatus == 0 and found.posting_date != day:
+			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, found.name, found.posting_date)
+		if found.docstatus == 0:
+			draft = found
+	case = _due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
+	return draft, case
 
 
 def _build(sales_invoice: str, rows: list[str], dunning_type: str, day: date):
@@ -452,23 +509,18 @@ def make_dunning(
 	if submit:
 		frappe.has_permission(DUNNING, "submit", throw=True)
 	day = getdate(posting_date) if posting_date else getdate()
-	if day > getdate():
-		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
-	frappe.db.get_value(INVOICE, sales_invoice, "name", for_update=True)
 	rows = [row for row in payment_schedules or () if row]
-	for found in _existing(sales_invoice, rows, dunning_type):
-		if found.posting_date == day and found.docstatus == 1:
-			return found.name
-		if found.docstatus == 0 and found.posting_date != day:
-			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, found.name, found.posting_date)
-		if found.docstatus == 0:
-			_due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
-			draft = frappe.get_doc(DUNNING, found.name)
-			draft.save()
-			if submit:
-				draft.submit()
-			return draft.name
-	case = _due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
+	existing, case = _plan(
+		sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached, lock=True
+	)
+	if existing and case is None:
+		return existing.name
+	if existing:
+		draft = frappe.get_doc(DUNNING, existing.name)
+		draft.save()
+		if submit:
+			draft.submit()
+		return draft.name
 	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
 	dunning.insert()
 	if submit:
@@ -477,17 +529,30 @@ def make_dunning(
 
 
 def preview_dunning(
-	sales_invoice: str, payment_schedules: list[str], dunning_type: str, posting_date: date | None = None
+	sales_invoice: str,
+	payment_schedules: list[str],
+	dunning_type: str,
+	posting_date: date | None = None,
+	expected_outstanding: Decimal | None = None,
+	expected_level_reached: int | None = None,
 ) -> dict:
 	"""What the Dunning of the case would claim, without inserting anything: flat sum, interest per period, totals,
-	deadline and why interest cannot be computed, in the currency of the Dunning."""
+	deadline and why interest cannot be computed, in the currency of the Dunning; `existing` names the Dunning of the
+	same case and day that make_dunning would return instead of making one. It refuses what make_dunning refuses, with
+	the same codes, as it takes the same path (_plan) and validates the Dunning it would make."""
 	frappe.has_permission(INVOICE, "read", sales_invoice, throw=True)
 	day = getdate(posting_date) if posting_date else getdate()
 	rows = [row for row in payment_schedules or () if row]
-	case = _due_case(sales_invoice, rows, dunning_type, day)
-	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
-	dunning.run_method("validate")
+	existing, case = _plan(
+		sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached
+	)
+	if case is None:
+		dunning = frappe.get_doc(DUNNING, existing.name)
+	else:
+		dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
+		dunning.run_method("validate")
 	return {
+		"existing": existing.name if existing else None,
 		"currency": dunning.currency,
 		"flat_sum": _decimal(dunning.dunning_fee),
 		"total_interest": _decimal(dunning.total_interest),

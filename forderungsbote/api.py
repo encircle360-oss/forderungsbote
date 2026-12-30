@@ -160,10 +160,23 @@ def make_dunning(
 
 
 def preview_dunning(
-	sales_invoice: str, payment_schedules: list[str], dunning_type: str, posting_date: date | None = None
+	sales_invoice: str,
+	payment_schedules: list[str],
+	dunning_type: str,
+	posting_date: date | None = None,
+	expected_outstanding: Decimal | None = None,
+	expected_level_reached: int | None = None,
 ) -> dict:
-	"""What the Dunning of the case would claim, without inserting anything. Needs read on the invoice."""
-	return dunning_levels.preview_dunning(sales_invoice, payment_schedules, dunning_type, posting_date)
+	"""What the Dunning of the case would claim, without inserting anything, refusing what make_dunning refuses with
+	the same codes. Needs read on the invoice."""
+	return dunning_levels.preview_dunning(
+		sales_invoice,
+		payment_schedules,
+		dunning_type,
+		posting_date,
+		expected_outstanding,
+		expected_level_reached,
+	)
 
 
 def dunning_actions(dunning: str) -> list[dict]:
