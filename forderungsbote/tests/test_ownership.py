@@ -116,6 +116,20 @@ class PropertyTest(data.SiteTestCase):
 			),
 			"eval:1",
 		)
+		frappe.db.set_value(
+			"Property Setter",
+			{"doc_type": "Dunning Type", "field_name": "rate_of_interest", "property": "depends_on"},
+			"value",
+			"eval:!doc.dunning_level",
+		)
+		install.make_properties()
+		self.assertFalse(
+			frappe.db.get_value(
+				"Property Setter",
+				{"doc_type": "Dunning Type", "field_name": "rate_of_interest", "property": "depends_on"},
+				"module",
+			)
+		)
 		install.remove_properties()
 		self.assertEqual(
 			frappe.db.count(

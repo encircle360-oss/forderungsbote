@@ -11,27 +11,31 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class MinimumTest(TestCase):
 	def test_an_older_erpnext_is_refused_and_the_minimum_or_newer_is_not(self):
-		for version, old in (
-			("16.61.0", True),
-			("16.64.0", True),
-			("16.64.1", False),
-			("16.65.0", False),
-			("16.64.1-dev", False),
-			("17.0.0", False),
-			("16.x.x-develop", False),
-			("16.60.0.dev0", True),
-			("16.60.0rc1", True),
-			("v16.60.0", True),
-			("v16.64.1", False),
-			("16.64.1rc1", False),
-			("develop", False),
+		for version, found in (
+			("16.61.0", requirements.OLD),
+			("16.64.0", requirements.OLD),
+			("16.64.1", None),
+			("16.65.0", None),
+			("16.64.1-dev", None),
+			("17.0.0", None),
+			("16.x.x-develop", None),
+			("17.x.x-develop", None),
+			("15.x.x-develop", requirements.OLD),
+			("16.60.0.dev0", requirements.OLD),
+			("16.60.0rc1", requirements.OLD),
+			("v16.60.0", requirements.OLD),
+			("v16.64.1", None),
+			("16.64.1rc1", None),
+			("develop", requirements.UNREADABLE),
+			("", requirements.UNREADABLE),
 		):
 			with self.subTest(version=version):
-				self.assertEqual(requirements.too_old(version), old)
+				self.assertEqual(requirements.problem(version), found)
 
 	def test_an_older_frappe_is_refused(self):
-		self.assertTrue(requirements.too_old("16.59.0", requirements.MINIMUM_FRAPPE))
-		self.assertFalse(requirements.too_old("16.60.0", requirements.MINIMUM_FRAPPE))
+		self.assertEqual(requirements.problem("16.59.0", requirements.MINIMUM_FRAPPE), requirements.OLD)
+		self.assertIsNone(requirements.problem("16.60.0", requirements.MINIMUM_FRAPPE))
+		self.assertIn("develop", requirements.UNREADABLE_TEXT.format("Frappe", "develop", "16.60.0"))
 
 	def test_the_refusal_names_the_minimum_and_the_version_found(self):
 		text = requirements.TOO_OLD.format(requirements.MINIMUM_ERPNEXT, "16.61.0")

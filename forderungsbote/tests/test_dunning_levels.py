@@ -1747,6 +1747,73 @@ class HandEditTest(data.SiteTestCase):
 		self.assertFalse(again.letter_outdated)
 		again.submit()
 
+	def marked(self):
+		self.dunning.body_text += "<p>Muster-Zusatz von Hand.</p>"
+		self.dunning.save()
+		self.dunning.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		self.dunning.save()
+		self.assertTrue(self.dunning.letter_outdated)
+
+	def test_a_change_of_markup_only_keeps_the_mark_and_a_change_of_words_lifts_it(self):
+		self.marked()
+		self.dunning.body_text = self.dunning.body_text.replace(
+			"<p>Muster-Zusatz", '<p class="ql-align-left">Muster-Zusatz'
+		)
+		self.dunning.save()
+		self.assertTrue(self.dunning.letter_outdated)
+		self.dunning.body_text = self.dunning.body_text.replace(
+			"Muster-Zusatz von Hand", "Muster-Zusatz geprüft"
+		)
+		self.dunning.save()
+		self.assertFalse(self.dunning.letter_outdated)
+
+	def test_letter_checked_lifts_the_mark_without_a_change_and_says_so_in_the_timeline(self):
+		self.marked()
+		dunning_levels.mark_letter_checked(self.dunning.name)
+		again = frappe.get_doc("Dunning", self.dunning.name)
+		self.assertFalse(again.letter_outdated)
+		self.assertIn("Muster-Zusatz von Hand", again.body_text)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Dunning", "reference_name": again.name},
+			pluck="content",
+		)
+		self.assertTrue(any(levels.LETTER_CHECKED_NOTE in (content or "") for content in comments), comments)
+		again.submit()
+
+
+class FirstSaveTest(data.SiteTestCase):
+	def test_an_edit_made_before_the_first_save_is_kept_and_recognised_from_then_on(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie" + germany.CHARGES_DE + ".</p>",
+					}
+				]
+			}
+		).save()
+		invoice = overdue(due=-60, language="de")
+		untouched = create_dunning(invoice.name)
+		dunning_levels._use_type(untouched, name)
+		untouched.insert()
+		self.assertNotIn("Muster-Zusatz", untouched.body_text)
+		edited = create_dunning(overdue(due=-60, language="de").name)
+		dunning_levels._use_type(edited, name)
+		edited.body_text = (edited.body_text or "") + "<p>Muster-Zusatz vor dem Speichern.</p>"
+		edited.insert()
+		self.assertIn("Muster-Zusatz vor dem Speichern", edited.body_text)
+		edited.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		edited.save()
+		self.assertIn("Muster-Zusatz vor dem Speichern", edited.body_text)
+		self.assertTrue(edited.letter_outdated)
+
 
 class DeskTest(data.SiteTestCase):
 	def test_one_dunning_is_named_in_the_singular_and_a_date_is_formatted_for_the_user(self):
@@ -1810,6 +1877,24 @@ class DeskTest(data.SiteTestCase):
 		):
 			checks.print_takeover_gaps()
 		self.assertEqual(printed.call_count, 1)
+
+	def test_a_draft_of_one_instalment_does_not_hold_back_the_case_of_another(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		reminder = level("Muster-Erinnerung", 1)
+		letter = level("Muster-Mahnung", 2, wait=15)
+		invoice = overdue(due=(-60, -40))
+		first, second = (row.name for row in invoice.payment_schedule)
+		by_hand(invoice.name, reminder, posting=-30, rows=[first], submit=True)
+		api.make_dunning(invoice.name, [first], letter, posting_date=data.days(-1))
+		_columns, rows, _page = report.execute({"company": data.COMPANY})
+		states = {
+			tuple(json.loads(row["payment_schedules"])): row
+			for row in rows
+			if row["sales_invoice"] == invoice.name
+		}
+		self.assertFalse(states[(first,)].get("due"))
+		self.assertTrue(states[(second,)].get("due"))
 
 	def test_the_report_shows_what_creation_would_refuse_instead_of_figures(self):
 		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
