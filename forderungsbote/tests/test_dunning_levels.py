@@ -1199,6 +1199,46 @@ class MakeDunningTest(data.SiteTestCase):
 		first = api.make_dunning(invoice.name, [], self.reminder)
 		self.assertEqual(api.make_dunning(invoice.name, [], self.reminder), first)
 
+	def preview_code(self, *args, **kwargs) -> str:
+		count = frappe.db.count("Dunning")
+		with self.assertRaises(DunningRefused) as raised:
+			api.preview_dunning(*args, **kwargs)
+		self.assertEqual(frappe.db.count("Dunning"), count)
+		return raised.exception.code
+
+	def test_the_preview_refuses_what_make_dunning_refuses_with_the_same_codes(self):
+		invoice = overdue(due=-40)
+		self.assertEqual(
+			self.preview_code(invoice.name, [], self.reminder, posting_date=data.days(1)), levels.FUTURE_CODE
+		)
+		self.assertEqual(
+			self.preview_code(invoice.name, [], self.reminder, expected_level_reached=1),
+			levels.LEVEL_CHANGED_CODE,
+		)
+		draft = api.make_dunning(invoice.name, [], self.reminder, posting_date=data.days(-2))
+		for kwargs in ({"posting_date": data.days(-1)}, {}):
+			with self.subTest(**kwargs):
+				self.assertEqual(
+					self.preview_code(invoice.name, [], self.reminder, **kwargs), levels.DRAFT_CODE
+				)
+				self.assertEqual(self.code(invoice.name, [], self.reminder, **kwargs), levels.DRAFT_CODE)
+		self.assertEqual(
+			api.preview_dunning(invoice.name, [], self.reminder, data.days(-2))["existing"], draft
+		)
+		frappe.get_doc("Dunning", draft).submit()
+		earlier = {"posting_date": data.days(-3)}
+		self.assertEqual(
+			self.preview_code(invoice.name, [], self.letter, **earlier),
+			self.code(invoice.name, [], self.letter, **earlier),
+		)
+		other = overdue(due=-40)
+		pay(other.name, 100, day=-2)
+		self.assertEqual(
+			self.preview_code(other.name, [], self.reminder, posting_date=data.days(-3)),
+			levels.BOOKED_AFTER_CODE,
+		)
+		self.assertIsNone(api.preview_dunning(other.name, [], self.reminder)["existing"])
+
 	def test_a_draft_of_the_case_is_checked_again_and_submitted_and_a_draft_of_another_day_is_refused(self):
 		invoice = overdue()
 		draft = api.make_dunning(invoice.name, [], self.reminder)
