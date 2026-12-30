@@ -1,4 +1,4 @@
-<!-- translated from docs/en/interfaces.md sha256 014d62bb169b47847258c8a3d99b6707859f09c2b4cf93ae39b2a124feeb5a23 -->
+<!-- translated from docs/en/interfaces.md sha256 c56f31c8cee6e902f0fc3cc405d4c3366b1acbdee6b5f61d7f7bb5e63fd7d22b -->
 # Schnittstellen
 
 [English](../en/interfaces.md)
@@ -19,7 +19,7 @@ Ein Teil mit „noch nicht gemergt“ ist der vereinbarte Vertrag; seine Namen �
 
 ## Vereinbarungen
 
-- Geld geht als `decimal.Decimal` über die Schnittstelle, Sätze als `Decimal` in Prozent pro Jahr (`1.27` sind 1,27 %), Daten als `datetime.date`.
+- Geld geht als `decimal.Decimal` über die Schnittstelle, Sätze als `Decimal` in Prozent pro Jahr (`1.27` sind 1,27 %), Daten als `datetime.date`. Das gilt für jedes Ergebnis, auch für die Zinszeiträume von `preview_dunning`; ein float in einem Ergebnis ist ein Fehler, keine Änderung der Schnittstelle, die Nummer der Schnittstelle bleibt deshalb, wie sie ist.
 - Eine Funktion unter `forderungsbote.api` läuft mit den Rechten der Sitzung des Aufrufers und prüft die Rechte, die ihr Eintrag nennt; ohne sie wirft sie `frappe.PermissionError`.
 - Eine Funktion, die nicht antworten kann, gibt `None` oder eine leere Liste zurück, wie ihr Eintrag sagt; sie wirft für einen fehlenden Datensatz keinen Fehler.
 - `forderungsbote.api.describe() -> dict` antwortet `{"app": "forderungsbote", "version", "interface", "functions"}`: die Nummer der Schnittstelle (jetzt 1) und die Namen der Funktionen von `forderungsbote.api`. Innerhalb einer Nummer darf eine Funktion oder ein Schlüssel eines Ergebnisses hinzukommen, keine wegfallen oder sich ändern; ein Aufrufer prüft die Nummer und die Funktion, die er braucht, statt Signaturen zu erproben. Braucht keine Rechte.

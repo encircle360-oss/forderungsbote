@@ -659,25 +659,22 @@ def preview_dunning(
 		"charges_note": dunning.charges_note or None,
 		"letter_title": dunning.letter_title or None,
 		"actions": actions_of(dunning_type),
-		"periods": [
-			{
-				key: row.get(key)
-				for key in (
-					"sales_invoice",
-					"payment_schedule",
-					"from_date",
-					"to_date",
-					"days",
-					"outstanding",
-					"reference_rate",
-					"spread",
-					"rate",
-					"amount",
-					"carried_from",
-				)
-			}
-			for row in dunning.interest_periods
-		],
+		"periods": [_period(row) for row in dunning.interest_periods],
+	}
+
+
+PERIOD_TEXTS = ("sales_invoice", "payment_schedule", "carried_from")
+PERIOD_AMOUNTS = ("outstanding", "reference_rate", "spread", "rate", "amount")
+
+
+def _period(row) -> dict:
+	"""An interest period as other apps read it: money and rates as Decimal, as the interfaces page promises."""
+	return {
+		**{key: row.get(key) for key in PERIOD_TEXTS},
+		"from_date": getdate(row.from_date) if row.get("from_date") else None,
+		"to_date": getdate(row.to_date) if row.get("to_date") else None,
+		"days": int(row.get("days") or 0),
+		**{key: _decimal(row.get(key)) for key in PERIOD_AMOUNTS},
 	}
 
 

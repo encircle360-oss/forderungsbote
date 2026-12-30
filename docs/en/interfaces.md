@@ -18,7 +18,7 @@ A part marked "not merged yet" is the agreed contract; its names do not change w
 
 ## Conventions
 
-- Money crosses the interface as `decimal.Decimal`, rates as `Decimal` percentages per year (`1.27` is 1.27 %), dates as `datetime.date`.
+- Money crosses the interface as `decimal.Decimal`, rates as `Decimal` percentages per year (`1.27` is 1.27 %), dates as `datetime.date`. This holds for every result, the interest periods of `preview_dunning` included; a float in a result is a fault, not a change of the interface, so the interface number stays as it is.
 - A function under `forderungsbote.api` runs with the rights of the caller's session and checks the rights its entry names; without them it raises `frappe.PermissionError`.
 - A function that cannot answer returns `None` or an empty list as its entry says; it does not raise for a missing record.
 - `forderungsbote.api.describe() -> dict` answers `{"app": "forderungsbote", "version", "interface", "functions"}`: the interface number (now 1) and the names of the functions of `forderungsbote.api`. Within one interface number a function or a key of a result may be added, none removed or changed; a caller checks the number and the function it needs instead of probing signatures. Needs no rights.
