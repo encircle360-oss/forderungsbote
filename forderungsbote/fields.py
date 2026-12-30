@@ -141,8 +141,9 @@ DUNNING = {
 			"insert_after": "language",
 			"read_only": 1,
 			"no_copy": 1,
+			"print_hide": 1,
 			"depends_on": "letter_outdated",
-			"description": "What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until the text is checked and saved, or rendered again.",
+			"description": "What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until its words are changed, it is marked with Letter Checked, or it is rendered again.",
 		},
 		{
 			"fieldname": "letter_fingerprint",
@@ -152,6 +153,7 @@ DUNNING = {
 			"hidden": 1,
 			"read_only": 1,
 			"no_copy": 1,
+			"print_hide": 1,
 			"description": "The words of the letter text as it was last rendered, by which a hand edit is recognised.",
 		},
 		{

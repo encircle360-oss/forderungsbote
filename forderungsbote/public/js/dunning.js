@@ -16,6 +16,14 @@ frappe.ui.form.on("Dunning", {
 				}).then(() => frm.reload_doc());
 			});
 		}
+		if (frm.doc.docstatus === 0 && frm.doc.letter_outdated) {
+			frm.add_custom_button(__("Letter Checked"), () => {
+				frappe.call({
+					method: "forderungsbote.dunning_levels.mark_letter_checked",
+					args: { dunning: frm.doc.name },
+				}).then(() => frm.reload_doc());
+			});
+		}
 		frappe.call({
 			method: "forderungsbote.dunning_levels.warnings_of_level",
 			args: { dunning_type: frm.doc.dunning_type },

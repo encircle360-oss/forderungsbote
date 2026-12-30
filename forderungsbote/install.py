@@ -47,12 +47,15 @@ def require_erpnext() -> None:
 	instead of failing when a Dunning is computed."""
 	import erpnext
 
-	if requirements.too_old(frappe.__version__, requirements.MINIMUM_FRAPPE):
-		frappe.throw(
-			frappe._(requirements.FRAPPE_TOO_OLD).format(requirements.MINIMUM_FRAPPE, frappe.__version__)
-		)
-	if requirements.too_old(erpnext.__version__):
-		frappe.throw(frappe._(requirements.TOO_OLD).format(requirements.MINIMUM_ERPNEXT, erpnext.__version__))
+	for name, version, minimum, too_old in (
+		("Frappe", frappe.__version__, requirements.MINIMUM_FRAPPE, requirements.FRAPPE_TOO_OLD),
+		("ERPNext", erpnext.__version__, requirements.MINIMUM_ERPNEXT, requirements.TOO_OLD),
+	):
+		found = requirements.problem(version, minimum)
+		if found == requirements.UNREADABLE:
+			frappe.throw(frappe._(requirements.UNREADABLE_TEXT).format(name, version, minimum))
+		if found == requirements.OLD:
+			frappe.throw(frappe._(too_old).format(minimum, version))
 
 
 def before_install():
@@ -122,8 +125,8 @@ shown."""
 
 
 def make_properties():
-	"""The PROPERTIES as property setters of the app's module; one a person set for the same property stays as it is,
-	and one with the app's value from before the setters were marked is taken as the app's."""
+	"""The PROPERTIES as property setters of the app's module; a setter not marked as the app's for the same property
+	stays as it is, whatever its value."""
 	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 	for doctype, fieldname, prop, value, kind in PROPERTIES:
@@ -133,7 +136,7 @@ def make_properties():
 			["name", "module", "value"],
 			as_dict=True,
 		)
-		if found and found.module != ownership.MODULE and found.value != value:
+		if found and found.module != ownership.MODULE:
 			continue
 		if not found:
 			found = make_property_setter(

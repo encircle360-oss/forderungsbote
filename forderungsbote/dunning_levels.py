@@ -450,6 +450,7 @@ def _use_type(dunning, name: str) -> None:
 	dunning.income_account = kind.income_account
 	dunning.cost_center = kind.cost_center
 	dunning.get_dunning_letter_text()
+	dunning.letter_fingerprint = _fingerprint(dunning)
 
 
 def _check_level(dunning_type: str, company: str, customer: str) -> dict:
@@ -695,31 +696,48 @@ def _preview_values(dunning, existing, dunning_type: str) -> dict:
 	}
 
 
-def drafts_of(invoices, dunning_types) -> dict[tuple[str, str], frappe._dict]:
-	"""The draft Dunnings of the invoices for the Dunning Types, in one query, by (invoice, type): what make_dunning
-	finds before it makes a Dunning."""
+def drafts_of(invoices, dunning_types) -> dict[tuple, frappe._dict]:
+	"""The draft Dunnings of the invoices for the Dunning Types, in one query, by (invoice, type, rows): what
+	make_dunning finds for a case before it makes a Dunning. The rows are the payment-schedule rows, sorted."""
 	invoices, dunning_types = list(invoices), list(dunning_types)
 	if not invoices or not dunning_types:
 		return {}
 	dunning = frappe.qb.DocType(DUNNING)
 	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
-	found = {}
+	grouped: dict[str, frappe._dict] = {}
 	for row in (
 		frappe.qb.from_(payment)
 		.join(dunning)
 		.on(dunning.name == payment.parent)
-		.select(dunning.name, dunning.posting_date, dunning.dunning_type, payment.sales_invoice)
+		.select(
+			dunning.name,
+			dunning.posting_date,
+			dunning.dunning_type,
+			payment.sales_invoice,
+			payment.payment_schedule,
+		)
 		.where(payment.parenttype == DUNNING)
 		.where(payment.sales_invoice.isin(invoices))
 		.where(dunning.dunning_type.isin(dunning_types))
 		.where(dunning.docstatus == 0)
 		.run(as_dict=True)
 	):
-		found.setdefault(
-			(row.sales_invoice, row.dunning_type),
-			frappe._dict(name=row.name, posting_date=getdate(row.posting_date)),
+		found = grouped.setdefault(
+			row.name,
+			frappe._dict(
+				name=row.name,
+				posting_date=getdate(row.posting_date),
+				dunning_type=row.dunning_type,
+				sales_invoice=row.sales_invoice,
+				rows=[],
+			),
 		)
-	return found
+		if row.payment_schedule:
+			found.rows.append(row.payment_schedule)
+	return {
+		(found.sales_invoice, found.dunning_type, tuple(sorted(found.rows))): found
+		for found in grouped.values()
+	}
 
 
 def preview_case(sales_invoice: str, rows: list[str], dunning_type: str, day: date) -> dict:
@@ -1091,16 +1109,70 @@ def _fingerprint(doc) -> str:
 	return hashlib.sha256(words.encode()).hexdigest()
 
 
+FIRST_EDIT = "forderungsbote_first_edit"
+
+
+def _note_first_edit(doc) -> None:
+	"""Before a new Dunning's values are computed: whether a person edited the letter text in the unsaved form, against
+	the fingerprint the app stored when it rendered the text, or else against the text the level gives for the form's
+	values; the fingerprint expected is kept in the flags for the render."""
+	if doc.get_doc_before_save() is not None:
+		return
+	expected = doc.get("letter_fingerprint") or _template_fingerprint(doc)
+	if expected and expected != _fingerprint(doc):
+		doc.flags[FIRST_EDIT] = expected
+
+
+def _template_fingerprint(doc, values: dict | None = None) -> str | None:
+	"""The fingerprint of the text the Dunning's level gives in its language, rendered with the Dunning's values (or
+	the values given); None where the level has no letter text."""
+	from erpnext.accounts.doctype.dunning_letter_text.dunning_letter_text import render_letter_text
+
+	filters = {"parent": doc.dunning_type, "parenttype": DUNNING_TYPE}
+	filters |= {"language": doc.language} if doc.get("language") else {"is_default_language": 1}
+	row = frappe.db.get_value(LETTER_TEXT, filters, ["body_text", "closing_text"], as_dict=True)
+	if not row:
+		return None
+	context = values or doc.as_dict()
+	rendered = frappe._dict(
+		body_text=render_letter_text(row.body_text, context, doc.dunning_type) if row.body_text else "",
+		closing_text=render_letter_text(row.closing_text, context, doc.dunning_type)
+		if row.closing_text
+		else "",
+	)
+	return _fingerprint(rendered)
+
+
+def _keep_first_edit(doc, expected: str) -> None:
+	"""On the first save, a text a person edited in the unsaved form stays; the fingerprint of the level's text for
+	what the Dunning claims is kept, so that the edit is recognised from then on, and the text is marked as not
+	renewed where that claim differs from the one the form's text was made for."""
+	doc.letter_fingerprint = _template_fingerprint(doc)
+	doc.letter_outdated = 1 if doc.letter_fingerprint != expected else 0
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_letter_checked(dunning: str) -> None:
+	"""A person confirms a draft's hand-edited letter text against its changed claim: the mark is lifted without a
+	change of the text, and the timeline of the Dunning says who did so and when."""
+	doc = frappe.get_doc(DUNNING, dunning)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_(levels.NOT_A_DRAFT).format(dunning))
+	doc.db_set("letter_outdated", 0)
+	doc.add_comment("Info", _(levels.LETTER_CHECKED_NOTE))
+
+
 def _render_letter(doc) -> None:
 	"""Renders the letter text again where what it says changed against the stored Dunning; a text a person edited
-	since it was last rendered is kept, marked as not renewed and named on saving. A person who edits the text again
-	after that has checked it, which lifts the mark."""
+	since it was last rendered is kept, marked as not renewed and named on saving. The mark is lifted only by a change
+	of the words of the text, by Letter Checked (mark_letter_checked) or by Render Letter Again. On the first save an
+	edit made in the unsaved form is recognised against the text the level gives."""
 	before = doc.get_doc_before_save()
-	if (
-		doc.get("letter_outdated")
-		and before is not None
-		and (before.body_text, before.closing_text) != (doc.body_text, doc.closing_text)
-	):
+	if before is None and doc.flags.get(FIRST_EDIT):
+		_keep_first_edit(doc, doc.flags[FIRST_EDIT])
+		return
+	if doc.get("letter_outdated") and before is not None and _fingerprint(before) != _fingerprint(doc):
 		doc.letter_outdated = 0
 	if before is not None and _letter_state(before) == _letter_state(doc):
 		return
@@ -1139,6 +1211,7 @@ def charge(doc, method: str | None = None) -> None:
 		doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 		return
 	if doc.is_new():
+		_note_first_edit(doc)
 		doc.language = letter_language(doc)
 	doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 	_check_level(level["dunning_type"], doc.company, doc.customer)

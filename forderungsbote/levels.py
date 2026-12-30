@@ -99,8 +99,9 @@ PARTS = ("level", "days to pay", "text", "title")
 """The parts of a print-app level the take-over names, translated where a sentence shows them."""
 TAKEOVER_TITLE = "Taken over from the print app"
 KEPT_IN_ONE_LANGUAGE = "Level {0}: the print app's own {1} \"{2}\" is taken over into the letters in {3}; the letters in {4} keep the preset's."
-LETTER_KEPT = "What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Check it, or use Render Letter Again to replace it with the text of the level."
-LETTER_OUTDATED = "The letter text was edited by hand and no longer follows what this Dunning claims. Check it and save it, or use Render Letter Again, before submitting."
+LETTER_KEPT = "What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again."
+LETTER_OUTDATED = "The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again."
+LETTER_CHECKED_NOTE = "Confirmed the hand-edited letter text against the changed claim."
 NOT_A_DRAFT = "{0} is not a draft; only the letter of a draft can be rendered again."
 CONCURRENT = "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
@@ -166,6 +167,7 @@ TEXTS = (
 	LETTER_KEPT,
 	LETTER_OUTDATED,
 	NOT_A_DRAFT,
+	LETTER_CHECKED_NOTE,
 	KEPT_IN_ONE_LANGUAGE,
 	TAKEOVER_TITLE,
 	*PARTS,

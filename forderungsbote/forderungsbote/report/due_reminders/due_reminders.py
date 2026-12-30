@@ -137,7 +137,9 @@ def execute(filters=None):
 		}
 		row["state"] = _(levels.STATE_LABELS[case["state"]])
 		row["customer_kind"] = _(case["customer_kind"])
-		draft = drafts.get((case["sales_invoice"], case["dunning_type"]))
+		draft = drafts.get(
+			(case["sales_invoice"], case["dunning_type"], tuple(sorted(case["payment_schedules"])))
+		)
 		if case["state"] == levels.DUE and future:
 			row["state"] = _(levels.FUTURE).format(frappe.utils.formatdate(day))
 		elif case["state"] == levels.DUE and draft and draft.posting_date != day:
