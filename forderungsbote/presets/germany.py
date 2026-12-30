@@ -119,54 +119,101 @@ BASE_RATE = SeriesPreset(
 )
 
 DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
+BUSINESS_DE = "<p>Sehr geehrte Damen und Herren,</p>"
+BUSINESS_EN = "<p>Dear Sir or Madam,</p>"
+CONSUMER_DE = "<p>Guten Tag {{ customer_name }},</p>"
+CONSUMER_EN = "<p>Dear {{ customer_name }},</p>"
+EITHER_DE = (
+	'<p>{% if customer_kind == "Consumer" %}Guten Tag {{ customer_name }},'
+	"{% else %}Sehr geehrte Damen und Herren,{% endif %}</p>"
+)
+EITHER_EN = '<p>{% if customer_kind == "Consumer" %}Dear {{ customer_name }},{% else %}Dear Sir or Madam,{% endif %}</p>'
+CLOSING_DE = "<p>Mit freundlichen Grüßen</p>"
+CLOSING_EN = "<p>Kind regards</p>"
 REMINDER_TEXTS = (
 	Text(
 		"de",
-		"<p>sicher ist es Ihrer Aufmerksamkeit entgangen: Die folgenden Beträge sind noch offen. Bitte überweisen Sie sie bis zum "
+		EITHER_DE
+		+ "<p>Sicher ist es Ihrer Aufmerksamkeit entgangen: Die folgenden Beträge sind noch offen. Bitte überweisen Sie "
+		"sie bis zum "
 		+ DEADLINE
-		+ ". Haben Sie in den letzten Tagen bereits gezahlt, betrachten Sie dieses Schreiben bitte als gegenstandslos.</p>",
-		"<p>Mit freundlichen Grüßen</p>",
+		+ ". Haben Sie in den letzten Tagen bereits gezahlt, betrachten Sie dieses Schreiben "
+		"bitte als gegenstandslos.</p>",
+		CLOSING_DE,
+		"Zahlungserinnerung",
 	),
 	Text(
 		"en",
-		"<p>The amounts below are still open, which may have escaped your attention. Please transfer them by "
+		EITHER_EN
+		+ "<p>The amounts below are still open, which may have escaped your attention. Please transfer them by "
 		+ DEADLINE
 		+ ". If you have paid in the last few days, please disregard this letter.</p>",
-		"<p>Kind regards</p>",
+		CLOSING_EN,
+		"Payment Reminder",
 	),
 )
-FIRST_TEXTS = (
-	Text(
-		"de",
-		"<p>trotz unserer Zahlungserinnerung sind die folgenden Beträge noch offen. Bitte überweisen Sie sie mit den angegebenen Zinsen und Kosten bis zum "
-		+ DEADLINE
-		+ ".</p>",
-		"<p>Mit freundlichen Grüßen</p>",
-	),
-	Text(
-		"en",
-		"<p>Despite our payment reminder, the amounts below are still open. Please transfer them with the interest and charges stated by "
-		+ DEADLINE
-		+ ".</p>",
-		"<p>Kind regards</p>",
-	),
-)
-SECOND_TEXTS = (
-	Text(
-		"de",
-		"<p>die folgenden Beträge sind trotz unserer Mahnung weiterhin offen. Bitte überweisen Sie sie mit den angegebenen Zinsen und Kosten bis zum "
-		+ DEADLINE
-		+ "; danach behalten wir uns weitere Schritte vor.</p>",
-		"<p>Mit freundlichen Grüßen</p>",
-	),
-	Text(
-		"en",
-		"<p>Despite our dunning letter, the amounts below are still open. Please transfer them with the interest and charges stated by "
-		+ DEADLINE
-		+ "; after that we reserve further steps.</p>",
-		"<p>Kind regards</p>",
-	),
-)
+
+
+def _first(salutation_de: str, salutation_en: str, charges_de: str, charges_en: str) -> tuple[Text, ...]:
+	return (
+		Text(
+			"de",
+			salutation_de
+			+ "<p>Trotz unserer Zahlungserinnerung sind die folgenden Beträge noch offen. Bitte überweisen Sie sie "
+			+ charges_de
+			+ " bis zum "
+			+ DEADLINE
+			+ ".</p>",
+			CLOSING_DE,
+			"Mahnung",
+		),
+		Text(
+			"en",
+			salutation_en
+			+ "<p>Despite our payment reminder, the amounts below are still open. Please transfer them "
+			+ charges_en
+			+ " by "
+			+ DEADLINE
+			+ ".</p>",
+			CLOSING_EN,
+			"Dunning Letter",
+		),
+	)
+
+
+def _second(salutation_de: str, salutation_en: str, charges_de: str, charges_en: str) -> tuple[Text, ...]:
+	return (
+		Text(
+			"de",
+			salutation_de
+			+ "<p>Trotz unserer Mahnung sind die folgenden Beträge weiterhin offen. Bitte überweisen Sie sie "
+			+ charges_de
+			+ " bis zum "
+			+ DEADLINE
+			+ ". Danach behalten wir uns weitere Schritte vor.</p>",
+			CLOSING_DE,
+			"2. Mahnung",
+		),
+		Text(
+			"en",
+			salutation_en
+			+ "<p>Despite our dunning letter, the amounts below are still open. Please transfer them "
+			+ charges_en
+			+ " by "
+			+ DEADLINE
+			+ ". After that we reserve further steps.</p>",
+			CLOSING_EN,
+			"Second Dunning Letter",
+		),
+	)
+
+
+WITH_CHARGES = ("mit den angegebenen Zinsen und Kosten", "with the interest and charges stated")
+WITH_INTEREST = ("mit den angegebenen Zinsen", "with the interest stated")
+FIRST_TEXTS = _first(BUSINESS_DE, BUSINESS_EN, *WITH_CHARGES)
+FIRST_CONSUMER_TEXTS = _first(CONSUMER_DE, CONSUMER_EN, *WITH_INTEREST)
+SECOND_TEXTS = _second(BUSINESS_DE, BUSINESS_EN, *WITH_CHARGES)
+SECOND_CONSUMER_TEXTS = _second(CONSUMER_DE, CONSUMER_EN, *WITH_INTEREST)
 FLAT_SUM = Decimal(40)
 PAYMENT_DAYS = 14
 AUTOMATIC_EMAIL = (Action(levels.SEND_BY_EMAIL, levels.AUTOMATIC),)
@@ -205,9 +252,9 @@ LEVELS = (
 		texts=REMINDER_TEXTS,
 	),
 	_letter("1. Mahnung", 2, levels.BUSINESS, FLAT_SUM, Decimal(9), FIRST_TEXTS),
-	_letter("1. Mahnung (Verbraucher)", 2, levels.CONSUMER, Decimal(0), Decimal(5), FIRST_TEXTS),
+	_letter("1. Mahnung (Verbraucher)", 2, levels.CONSUMER, Decimal(0), Decimal(5), FIRST_CONSUMER_TEXTS),
 	_letter("2. Mahnung", 3, levels.BUSINESS, FLAT_SUM, Decimal(9), SECOND_TEXTS),
-	_letter("2. Mahnung (Verbraucher)", 3, levels.CONSUMER, Decimal(0), Decimal(5), SECOND_TEXTS),
+	_letter("2. Mahnung (Verbraucher)", 3, levels.CONSUMER, Decimal(0), Decimal(5), SECOND_CONSUMER_TEXTS),
 )
 
 PRESET = Preset("Germany", series=(BASE_RATE,), rules=(REMINDER_OR_30_DAYS,), levels=LEVELS)

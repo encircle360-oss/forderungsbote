@@ -41,6 +41,7 @@ INVALID_REFERENCE = "The mandate reference {0} does not follow the rule of SEPA:
 REFERENCE_TAKEN = "{0} already has the mandate reference {1}."
 NOT_OF_CUSTOMER = "{0} is no bank account of {1}."
 NO_IBAN = "{0} has no IBAN; a SEPA direct debit needs the IBAN of the debited account."
+UNINSTALL_REFUSED = "Forderungsbote cannot be removed: {0} SEPA mandates and {1} Dunnings with interest periods would be deleted with it, and they are records a company has to keep. Export them first; to remove the app anyway, set {2} to 1 in the site configuration."
 SECOND_DEFAULT = "{0} already has the default mandate {1} for {2}; take the mark off it first."
 INVALID_IDENTIFIER = "{0} is no valid SEPA creditor identifier: its structure or its check digits are wrong."
 MANDATE_OF_OTHER = "The SEPA mandate {0} is no mandate of {1} for {2}."
@@ -50,6 +51,7 @@ TEXTS = (
 	REFERENCE_TAKEN,
 	NOT_OF_CUSTOMER,
 	NO_IBAN,
+	UNINSTALL_REFUSED,
 	SECOND_DEFAULT,
 	INVALID_IDENTIFIER,
 	MANDATE_OF_OTHER,

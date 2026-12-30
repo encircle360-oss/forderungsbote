@@ -30,6 +30,10 @@ When eu_einvoice is installed, it raises the event after_einvoice_generation wit
 
 Installing Forderungsbote on a site that kept these settings in Business Document Settings of the print app takes them over: the creditor identifier of each company goes to the company where it has none, and the mode of payment named there for direct debit gets the mark Collected by SEPA Direct Debit. The SEPA mandates and the field SEPA Mandate of the invoices keep their names and values.
 
+## Removing the app
+
+Mandates are records a company has to keep. Removing Forderungsbote drops the tables of its module, so it is refused while SEPA mandates exist that no other installed app still ships the DocType for, or Dunnings with interest periods, and says how many. To remove it anyway, export these records and set `forderungsbote_remove_records` to 1 in the site configuration. While another app still ships SEPA Mandate, the DocType and the field go back to that app and the mandates stay. The steps of the removal commit nothing and change no table, so a dry run deletes nothing.
+
 ## Shared with the print app
 
 While the print app of the family still ships the DocType SEPA Mandate and the field SEPA Mandate of the invoice, Forderungsbote keeps them in its own module, steps aside with its two events where the print app still registers its own of the same name and still has direct-debit settings, and the report Receivables Setup Check says so; where the print app has no such settings any more, Forderungsbote's events run and the report shows the print app's leftover events as an error. The order in which the print app gives them up is on the page [Interfaces](interfaces.md#shared-with-the-print-app).

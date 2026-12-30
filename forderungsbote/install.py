@@ -41,7 +41,27 @@ def before_migrate():
 	ownership.take()
 
 
+REMOVE_RECORDS = "forderungsbote_remove_records"
+
+
+def records_at_risk() -> tuple[int, int]:
+	"""The SEPA mandates (unless another installed app still ships their DocType, which keeps the table) and the
+	Dunnings with interest periods that removing the app would delete with the tables of its module."""
+	from frappe.query_builder.functions import Count
+
+	mandates = 0 if ownership.shipping_module("SEPA Mandate") else frappe.db.count("SEPA Mandate")
+	period = frappe.qb.DocType("Dunning Interest Period")
+	dunnings = frappe.qb.from_(period).select(Count(period.parent).distinct()).run()[0][0]
+	return mandates, int(dunnings or 0)
+
+
 def before_uninstall():
+	"""Removing the app is refused while it would delete mandates or the interest periods of Dunnings, which are records
+	a company has to keep, unless the site configuration sets REMOVE_RECORDS. The hand-back to another app that still
+	ships the DocType stays as it is. Nothing here commits or changes a table, so that a dry run deletes nothing."""
+	mandates, dunnings = records_at_risk()
+	if (mandates or dunnings) and not frappe.conf.get(REMOVE_RECORDS):
+		frappe.throw(frappe._(sepa.UNINSTALL_REFUSED).format(mandates, dunnings, REMOVE_RECORDS))
 	ownership.hand_back()
 
 

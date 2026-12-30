@@ -127,6 +127,14 @@ DUNNING = {
 	],
 	"Dunning": [
 		{
+			"fieldname": "letter_title",
+			"fieldtype": "Data",
+			"label": "Printed Title",
+			"insert_after": "language",
+			"read_only": 1,
+			"description": "The title of the letter text in the language of this Dunning, stored when it is made; a print format prints it as the heading of the letter.",
+		},
+		{
 			"fieldname": "payment_deadline",
 			"fieldtype": "Date",
 			"label": "Payment Deadline",
@@ -228,6 +236,16 @@ DUNNING = {
 			"read_only": 1,
 			"description": "The interest of each row by balance and reference rate, as the level of the Dunning Type computes it.",
 		},
+	],
+	"Dunning Letter Text": [
+		{
+			"fieldname": "letter_title",
+			"fieldtype": "Data",
+			"label": "Printed Title",
+			"insert_after": "language",
+			"in_list_view": 1,
+			"description": "The title a letter of this level prints in this language, such as Zahlungserinnerung or Payment Reminder.",
+		}
 	],
 	"Customer": [
 		{

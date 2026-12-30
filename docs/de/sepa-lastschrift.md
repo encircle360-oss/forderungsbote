@@ -1,4 +1,4 @@
-<!-- translated from docs/en/sepa.md sha256 94fb225a40073eee986fd84871de2f1f7a3a72e8b1ee52cb978c9e3c4b71b0db -->
+<!-- translated from docs/en/sepa.md sha256 8184c00380be234bcb496ef275f494a232950cf1d2bdf9e2c3a33ff04fc37f86 -->
 # SEPA-Lastschrift
 
 [English](../en/sepa.md)
@@ -30,6 +30,10 @@ Ist eu_einvoice installiert, löst es das Ereignis after_einvoice_generation mit
 ## Bei der Installation übernommen
 
 Wird Forderungsbote auf einer Site installiert, die diese Einstellungen in den Business Document Settings der Druck-App hatte, übernimmt sie sie: Die Gläubiger-Identifikationsnummer jedes Unternehmens kommt in das Unternehmen, wo es keine hat, und die dort für die Lastschrift genannte Zahlungsart bekommt die Markierung Einzug per SEPA-Lastschrift. Die SEPA-Mandate und das Feld SEPA-Mandat der Rechnungen behalten ihre Namen und Werte.
+
+## Die App entfernen
+
+Mandate sind Unterlagen, die ein Unternehmen aufbewahren muss. Das Entfernen von Forderungsbote löscht die Tabellen ihres Moduls; es wird deshalb abgelehnt, solange SEPA-Mandate bestehen, deren DocType keine andere installierte App mehr mitbringt, oder Mahnungen mit Zinszeiträumen, und die Meldung nennt ihre Zahl. Um die App trotzdem zu entfernen, exportieren Sie diese Unterlagen und setzen `forderungsbote_remove_records` in der Site-Konfiguration auf 1. Solange eine andere App SEPA Mandate noch mitbringt, gehen DocType und Feld an diese App zurück, und die Mandate bleiben. Die Schritte des Entfernens schreiben nichts fest und ändern keine Tabelle, sodass ein Probelauf nichts löscht.
 
 ## Mit der Druck-App geteilt
 
