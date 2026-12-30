@@ -74,6 +74,7 @@ testpaths = [
     "forderungsbote/tests/test_claim.py",
     "forderungsbote/tests/test_germany.py",
     "forderungsbote/tests/test_levels.py",
+    "forderungsbote/tests/test_requirements.py",
 ]
 addopts = "--strict-markers"
 
@@ -89,6 +90,7 @@ source = [
     "forderungsbote.claim",
     "forderungsbote.levels",
     "forderungsbote.presets",
+    "forderungsbote.requirements",
 ]
 branch = true
 # The HTTP fetch of a provider needs requests, which Frappe installs; the tests of the site cover it
