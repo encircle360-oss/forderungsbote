@@ -528,26 +528,32 @@ class BatchTest(data.SiteTestCase):
 		)
 		self.assertIn("again", result["message"])
 
-	def test_a_case_refused_for_a_concurrent_change_lets_the_batch_go_on(self):
+	def test_a_refused_case_lets_the_batch_go_on_and_a_concurrent_dunning_ends_it(self):
 		reminder = level("Muster-Erinnerung", 1)
 		first, second = overdue(), overdue()
-		refused = dunning_levels.DunningRefused(levels.CONCURRENT)
-		refused.code = levels.CONCURRENT_CODE
 		real = dunning_levels.make_dunning
-
-		def make(sales_invoice, *args, **kwargs):
-			if sales_invoice == first.name:
-				raise refused
-			return real(sales_invoice, *args, **kwargs)
-
 		cases = [
 			{"sales_invoice": name, "payment_schedules": [], "dunning_type": reminder}
 			for name in (first.name, second.name)
 		]
-		with mock.patch.object(dunning_levels, "make_dunning", side_effect=make):
-			result = dunning_levels.create_due_dunnings(data.COMPANY, cases)
-		self.assertEqual(len(result["created"]), 1)
-		self.assertEqual([row[1] for row in result["failed"]], [levels.CONCURRENT_CODE])
+		for code, created, failed in (
+			(levels.ROWS_CODE, 1, [levels.ROWS_CODE]),
+			(levels.CONCURRENT_CODE, 0, []),
+		):
+			refused = dunning_levels.DunningRefused(code)
+			refused.code = code
+
+			def make(sales_invoice, *args, refused=refused, **kwargs):
+				if sales_invoice == first.name:
+					raise refused
+				return real(sales_invoice, *args, **kwargs)
+
+			with self.subTest(code=code), mock.patch.object(dunning_levels, "make_dunning", side_effect=make):
+				result = dunning_levels.create_due_dunnings(data.COMPANY, cases)
+				self.assertEqual(len(result["created"]), created)
+				self.assertEqual([row[1] for row in result["failed"]], failed)
+				if code == levels.CONCURRENT_CODE:
+					self.assertEqual([row[0] for row in result["not_run"]], [first.name, second.name])
 
 
 class IndexTest(data.SiteTestCase):
