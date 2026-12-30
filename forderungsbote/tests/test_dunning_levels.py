@@ -19,6 +19,7 @@ from forderungsbote.findings import (
 	INTERNAL_NAME_PRINTED,
 	NO_DISPATCH_RULE,
 	NOT_CARRIED_OVER,
+	SEPA_NOT_COLLECTED,
 	UNKNOWN_DISPATCH_RULE,
 )
 from forderungsbote.patches import mark_individual_customers_as_consumers
@@ -482,6 +483,41 @@ class TypesTest(data.SiteTestCase):
 				self.assertIsInstance(period[key], D, key)
 		for key in ("flat_sum", "total_interest", "dunning_amount", "grand_total"):
 			self.assertIsInstance(preview[key], D, key)
+
+
+class CollectedTest(data.SiteTestCase):
+	def test_a_mode_the_creditor_collects_itself_is_declared_and_shown_and_a_sepa_mode_implies_it(self):
+		card = data.ensure(
+			"Mode of Payment",
+			"Muster-Kartenzahlung",
+			{"mode_of_payment": "Muster-Kartenzahlung", "type": "General", "collected_by_creditor": 1},
+		)
+		self.assertTrue(api.is_collected_by_creditor(card))
+		self.assertTrue(api.is_collected_by_creditor(data.DEBIT))
+		self.assertFalse(api.is_collected_by_creditor(data.TRANSFER))
+		self.assertFalse(api.is_collected_by_creditor(None))
+		self.assertEqual(frappe.db.get_value("Mode of Payment", data.DEBIT, "collected_by_creditor"), 1)
+		self.assertIn(card, api.collected_by_creditor_modes())
+		self.assertIn(data.DEBIT, api.collected_by_creditor_modes())
+		level("Muster-Erinnerung", 1)
+		by_card = overdue(modes=(card,))
+		by_transfer = overdue()
+		cases = {case["sales_invoice"]: case for case in api.due_reminders(data.COMPANY)}
+		self.assertEqual(
+			(
+				cases[by_card.name]["collected_by_creditor"],
+				cases[by_card.name]["collected_by_sepa_direct_debit"],
+				cases[by_transfer.name]["collected_by_creditor"],
+			),
+			(True, False, False),
+		)
+
+	def test_a_sepa_mode_without_the_mark_is_marked_when_saved_and_listed_until_then(self):
+		frappe.db.set_value("Mode of Payment", data.DEBIT, "collected_by_creditor", 0)
+		found = [finding.values for finding in checks.findings() if finding.code == SEPA_NOT_COLLECTED]
+		self.assertEqual(found, [(data.DEBIT,)])
+		frappe.get_doc("Mode of Payment", data.DEBIT).save()
+		self.assertEqual(frappe.db.get_value("Mode of Payment", data.DEBIT, "collected_by_creditor"), 1)
 
 
 class CostTest(data.SiteTestCase):
