@@ -1035,6 +1035,7 @@ def charge(doc, method: str | None = None) -> None:
 	deadline = levels.payment_deadline(posting, level["payment_days"])
 	render = str(getdate(doc.payment_deadline) if doc.get("payment_deadline") else None) != str(deadline)
 	render = render or (doc.get("customer_kind") or None) != kind
+	claimed = (flt(doc.get("dunning_fee")), flt(doc.get("total_interest")))
 	doc.payment_deadline = deadline
 	doc.customer_kind = kind
 	series = level["reference_interest_rate"]
@@ -1111,7 +1112,7 @@ def charge(doc, method: str | None = None) -> None:
 	notes += _carry_forward(doc, past, precision, level, spread, kind, consumer)
 	doc.charges_note = "\n".join(notes) or None
 	doc.validate_totals()
-	if render:
+	if render or claimed != (flt(doc.dunning_fee), flt(doc.total_interest)):
 		doc.get_dunning_letter_text()
 
 
