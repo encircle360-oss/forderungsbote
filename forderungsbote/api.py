@@ -53,14 +53,13 @@ def setup_findings() -> list[dict]:
 	"""The findings of the setup check, as the report Receivables Setup Check lists them: per finding its stable
 	`code`, its `values` and its `text` in the language of the session. Needs read on Dunning Type."""
 	from forderungsbote import checks
-	from forderungsbote.findings import TEXTS_BY_CODE
 
 	frappe.has_permission("Dunning Type", "read", throw=True)
 	return [
 		{
 			"code": finding.code,
 			"values": list(finding.values),
-			"text": frappe._(TEXTS_BY_CODE[finding.code]).format(*finding.values),
+			"text": checks.finding_text(finding),
 		}
 		for finding in checks.findings()
 	]

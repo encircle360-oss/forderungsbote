@@ -37,6 +37,8 @@ class CustomFieldsTest(TestCase):
 				"Dunning-interest_periods_section",
 				"Dunning-interest_problem",
 				"Dunning-interest_series",
+				"Dunning-letter_fingerprint",
+				"Dunning-letter_outdated",
 				"Dunning-letter_title",
 				"Dunning-payment_deadline",
 				"Dunning-waiver_reason",

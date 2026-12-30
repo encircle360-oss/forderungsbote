@@ -20,8 +20,8 @@ requires = ["flit_core >=3.12,<5"]
 build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]
-frappe = ">=16.0.0,<17.0.0"
-erpnext = ">=16.0.0,<17.0.0"
+frappe = ">=16.60.0,<17.0.0"
+erpnext = ">=16.64.1,<17.0.0"
 
 [tool.ruff]
 line-length = 110
@@ -74,6 +74,7 @@ testpaths = [
     "forderungsbote/tests/test_claim.py",
     "forderungsbote/tests/test_germany.py",
     "forderungsbote/tests/test_levels.py",
+    "forderungsbote/tests/test_requirements.py",
 ]
 addopts = "--strict-markers"
 
@@ -89,6 +90,7 @@ source = [
     "forderungsbote.claim",
     "forderungsbote.levels",
     "forderungsbote.presets",
+    "forderungsbote.requirements",
 ]
 branch = true
 # The HTTP fetch of a provider needs requests, which Frappe installs; the tests of the site cover it

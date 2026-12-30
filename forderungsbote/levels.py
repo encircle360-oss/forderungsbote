@@ -53,6 +53,7 @@ LEVEL_CHANGED_CODE = "level_changed"
 FUTURE_CODE = "future_date"
 RATE_UNKNOWN_CODE = "rate_unknown"
 DRAFT_CODE = "draft_exists"
+LETTER_OUTDATED_CODE = "letter_outdated"
 CONCURRENT_CODE = "concurrent_change"
 UNKNOWN_RULE_CODE = "unknown_rule"
 DATE_CODE = "date_before_previous"
@@ -68,6 +69,7 @@ CODES = (
 	FUTURE_CODE,
 	RATE_UNKNOWN_CODE,
 	DRAFT_CODE,
+	LETTER_OUTDATED_CODE,
 	CONCURRENT_CODE,
 	UNKNOWN_RULE_CODE,
 	DATE_CODE,
@@ -81,7 +83,7 @@ NOT_DUE = "{0} is not the level due for the rows of {1} on {2}."
 ROWS_DIFFER = "The rows {0} of {1} are not one case due on {2}."
 OUTSTANDING_CHANGED = "What is outstanding on the rows of {0} is {1} now, not {2}."
 LEVEL_CHANGED = "The rows of {0} have reached level {1} now, not {2}."
-FUTURE = "A Dunning cannot be dated {0}, after today."
+FUTURE = "A Dunning cannot be dated {0}, as that day is after today."
 RATE_UNKNOWN = "Row {0}: {1} does not know the reference rate of every day from {2} to {3}."
 NOT_SUBMITTABLE = "The Dunning cannot be submitted while its interest cannot be computed: {0}"
 WAIT_TOO_SHORT = "Level {0} must wait at least {1} days, one day more than level {2} gives to pay, so that it is due only after that deadline."
@@ -93,6 +95,14 @@ UNKNOWN_RULE_NAME = "Row {0}: {1} is no dispatch rule an app of this site offers
 SENDING = ("Send by E-Mail", "Send by Post")
 WAIVER_REASON = "Give the reason why this Dunning claims no charges."
 BATCH_LOST = "The database ended the run (a deadlock, or another job dunning the same case at the same time), so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them."
+PARTS = ("level", "days to pay", "text", "title")
+"""The parts of a print-app level the take-over names, translated where a sentence shows them."""
+TAKEOVER_TITLE = "Taken over from the print app"
+KEPT_IN_ONE_LANGUAGE = "Level {0}: the print app's own {1} \"{2}\" is taken over into the letters in {3}; the letters in {4} keep the preset's."
+LETTER_KEPT = "What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again."
+LETTER_OUTDATED = "The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again."
+LETTER_CHECKED_NOTE = "Confirmed the hand-edited letter text against the changed claim."
+NOT_A_DRAFT = "{0} is not a draft; only the letter of a draft can be rendered again."
 CONCURRENT = "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
 UNKNOWN_RULE = "The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type."
@@ -125,6 +135,9 @@ NO_CONSUMER_LIMIT = "Enter the highest spread towards consumers on {0}, since a 
 CREATE_AND_SUBMIT = "Create and Submit Dunnings"
 NOTHING_SELECTED = "Select the cases to dun first."
 CREATED = "{0} Dunnings created and submitted."
+GAPS_SUMMARY = "Forderungsbote: {0} settings of the print app are not carried over into the dunning levels; the report Receivables Setup Check lists them."
+PAGE_OF = "Page {0} of {1} ({2} cases)"
+CREATED_ONE = "1 Dunning created and submitted."
 NEEDS_INCOME_ACCOUNT = "Choose the income account the charges of the German levels are booked to."
 TEXTS = (
 	NO_LEVEL,
@@ -145,9 +158,19 @@ TEXTS = (
 	CREATE_AND_SUBMIT,
 	NOTHING_SELECTED,
 	CREATED,
+	CREATED_ONE,
+	PAGE_OF,
+	GAPS_SUMMARY,
 	NEEDS_INCOME_ACCOUNT,
 	DRAFT_EXISTS,
 	CONCURRENT,
+	LETTER_KEPT,
+	LETTER_OUTDATED,
+	NOT_A_DRAFT,
+	LETTER_CHECKED_NOTE,
+	KEPT_IN_ONE_LANGUAGE,
+	TAKEOVER_TITLE,
+	*PARTS,
 	BATCH_LOST,
 	UNKNOWN_RULE,
 	DATE_BEFORE,

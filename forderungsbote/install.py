@@ -21,7 +21,16 @@ from decimal import Decimal
 import frappe
 from frappe.utils import flt, getdate
 
-from forderungsbote import checks, direct_debit, dunning_levels, fields, ownership, reference_rates, sepa
+from forderungsbote import (
+	checks,
+	direct_debit,
+	dunning_levels,
+	fields,
+	ownership,
+	reference_rates,
+	requirements,
+	sepa,
+)
 from forderungsbote.about import BLOCK
 from forderungsbote.presets import bundesbank, germany
 from forderungsbote.rates import Rate
@@ -33,11 +42,29 @@ PRINT_SETTINGS = "Business Document Settings"
 PRINT_BASE_RATES = "Business Document Base Rate"
 
 
+def require_erpnext() -> None:
+	"""Install and migrate are refused on an ERPNext older than the app needs, with one sentence naming the minimum,
+	instead of failing when a Dunning is computed."""
+	import erpnext
+
+	for name, version, minimum, too_old in (
+		("Frappe", frappe.__version__, requirements.MINIMUM_FRAPPE, requirements.FRAPPE_TOO_OLD),
+		("ERPNext", erpnext.__version__, requirements.MINIMUM_ERPNEXT, requirements.TOO_OLD),
+	):
+		found = requirements.problem(version, minimum)
+		if found == requirements.UNREADABLE:
+			frappe.throw(frappe._(requirements.UNREADABLE_TEXT).format(name, version, minimum))
+		if found == requirements.OLD:
+			frappe.throw(frappe._(too_old).format(minimum, version))
+
+
 def before_install():
+	require_erpnext()
 	ownership.take()
 
 
 def before_migrate():
+	require_erpnext()
 	ownership.take()
 
 
@@ -68,6 +95,7 @@ def before_uninstall():
 def after_install():
 	ownership.take()
 	make_custom_fields()
+	make_properties()
 	reference_rates.ensure_presets()
 	take_over_print_settings()
 	direct_debit.mark_all_collected()
@@ -79,10 +107,57 @@ def after_install():
 def after_migrate():
 	ownership.take()
 	make_custom_fields()
+	make_properties()
 	reference_rates.ensure_presets()
 	direct_debit.mark_all_collected()
 	dunning_levels.ensure_invoice_index()
 	checks.print_takeover_gaps()
+
+
+PROPERTIES = (
+	("Dunning Type", "rate_of_interest", "depends_on", "eval:!doc.dunning_level", "Data"),
+	("Dunning Type", "rate_of_interest", "in_list_view", "0", "Check"),
+	("Dunning", "superseded_by", "hidden", "0", "Check"),
+)
+"""How the forms of ERPNext show what a level uses: a level's interest is the reference rate plus its spread, so
+ERPNext's own rate of the Dunning Type is shown only for a type without a level; the successor of a Dunning is
+shown."""
+
+
+def make_properties():
+	"""The PROPERTIES as property setters of the app's module; a setter not marked as the app's for the same property
+	stays as it is, whatever its value."""
+	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+	for doctype, fieldname, prop, value, kind in PROPERTIES:
+		found = frappe.db.get_value(
+			"Property Setter",
+			{"doc_type": doctype, "field_name": fieldname, "property": prop},
+			["name", "module", "value"],
+			as_dict=True,
+		)
+		if found and found.module != ownership.MODULE:
+			continue
+		if not found:
+			found = make_property_setter(
+				doctype,
+				fieldname,
+				prop,
+				value,
+				kind,
+				validate_fields_for_doctype=False,
+				is_system_generated=False,
+			)
+		frappe.db.set_value("Property Setter", found.name, "module", ownership.MODULE, update_modified=False)
+
+
+def remove_properties():
+	"""The app's own property setters; those a person set stay."""
+	for doctype, fieldname, prop, _value, _kind in PROPERTIES:
+		frappe.db.delete(
+			"Property Setter",
+			{"doc_type": doctype, "field_name": fieldname, "property": prop, "module": ownership.MODULE},
+		)
 
 
 def make_custom_fields():
@@ -183,6 +258,7 @@ def after_uninstall():
 
 	remove_sidebar_rows(SIDEBAR)
 	remove_custom_fields()
+	remove_properties()
 	for dock in frappe.get_all("Dock", filters={"app": APP}, pluck="name"):
 		frappe.delete_doc("Dock", dock, ignore_permissions=True, force=True)
 	if frappe.db.exists("Custom HTML Block", BLOCK):

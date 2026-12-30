@@ -45,6 +45,7 @@ LEVEL_FIELDS = (
 SAVEPOINT = "forderungsbote_due_dunning"
 MINIMUM = Decimal(1)
 PRINT_LEVELS = "Business Document Dunning Level"
+WRITTEN_FLAG = "forderungsbote_written_language"
 LETTER_TEXT = "Dunning Letter Text"
 NOT_CARRIED_TABLE = "charges_not_carried"
 
@@ -56,7 +57,10 @@ class DunningRefused(frappe.ValidationError):
 
 
 def refuse(code: str, text: str, *values) -> None:
-	message = _(text).format(*values)
+	"""Raises DunningRefused with the code and the text, dates formatted for the user."""
+	message = _(text).format(
+		*(frappe.utils.formatdate(value) if isinstance(value, date) else value for value in values)
+	)
 	error = DunningRefused(message)
 	error.code = code
 	raise error
@@ -446,6 +450,7 @@ def _use_type(dunning, name: str) -> None:
 	dunning.income_account = kind.income_account
 	dunning.cost_center = kind.cost_center
 	dunning.get_dunning_letter_text()
+	dunning.letter_fingerprint = _fingerprint(dunning)
 
 
 def _check_level(dunning_type: str, company: str, customer: str) -> dict:
@@ -673,6 +678,76 @@ def make_dunning(
 	return dunning.name
 
 
+def _preview_values(dunning, existing, dunning_type: str) -> dict:
+	"""What a validated Dunning claims, as preview_dunning returns it."""
+	return {
+		"existing": existing.name if existing else None,
+		"currency": dunning.currency,
+		"flat_sum": _decimal(dunning.dunning_fee),
+		"total_interest": _decimal(dunning.total_interest),
+		"dunning_amount": _decimal(dunning.dunning_amount),
+		"grand_total": _decimal(dunning.grand_total),
+		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
+		"interest_problem": dunning.interest_problem or None,
+		"charges_note": dunning.charges_note or None,
+		"letter_title": dunning.letter_title or None,
+		"actions": actions_of(dunning_type),
+		"periods": [_period(row) for row in dunning.interest_periods],
+	}
+
+
+def drafts_of(invoices, dunning_types) -> dict[tuple, frappe._dict]:
+	"""The draft Dunnings of the invoices for the Dunning Types, in one query, by (invoice, type, rows): what
+	make_dunning finds for a case before it makes a Dunning. The rows are the payment-schedule rows, sorted."""
+	invoices, dunning_types = list(invoices), list(dunning_types)
+	if not invoices or not dunning_types:
+		return {}
+	dunning = frappe.qb.DocType(DUNNING)
+	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
+	grouped: dict[str, frappe._dict] = {}
+	for row in (
+		frappe.qb.from_(payment)
+		.join(dunning)
+		.on(dunning.name == payment.parent)
+		.select(
+			dunning.name,
+			dunning.posting_date,
+			dunning.dunning_type,
+			payment.sales_invoice,
+			payment.payment_schedule,
+		)
+		.where(payment.parenttype == DUNNING)
+		.where(payment.sales_invoice.isin(invoices))
+		.where(dunning.dunning_type.isin(dunning_types))
+		.where(dunning.docstatus == 0)
+		.run(as_dict=True)
+	):
+		found = grouped.setdefault(
+			row.name,
+			frappe._dict(
+				name=row.name,
+				posting_date=getdate(row.posting_date),
+				dunning_type=row.dunning_type,
+				sales_invoice=row.sales_invoice,
+				rows=[],
+			),
+		)
+		if row.payment_schedule:
+			found.rows.append(row.payment_schedule)
+	return {
+		(found.sales_invoice, found.dunning_type, tuple(sorted(found.rows))): found
+		for found in grouped.values()
+	}
+
+
+def preview_case(sales_invoice: str, rows: list[str], dunning_type: str, day: date) -> dict:
+	"""What the Dunning of a case the scan found due would claim, without checking the case again: for the report,
+	whose scan has just read it."""
+	dunning = _build(sales_invoice, [row for row in rows if row], dunning_type, day)
+	dunning.run_method("validate")
+	return _preview_values(dunning, None, dunning_type)
+
+
 def preview_dunning(
 	sales_invoice: str,
 	payment_schedules: list[str],
@@ -696,20 +771,7 @@ def preview_dunning(
 	else:
 		dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
 		dunning.run_method("validate")
-	return {
-		"existing": existing.name if existing else None,
-		"currency": dunning.currency,
-		"flat_sum": _decimal(dunning.dunning_fee),
-		"total_interest": _decimal(dunning.total_interest),
-		"dunning_amount": _decimal(dunning.dunning_amount),
-		"grand_total": _decimal(dunning.grand_total),
-		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
-		"interest_problem": dunning.interest_problem or None,
-		"charges_note": dunning.charges_note or None,
-		"letter_title": dunning.letter_title or None,
-		"actions": actions_of(dunning_type),
-		"periods": [_period(row) for row in dunning.interest_periods],
-	}
+	return _preview_values(dunning, existing, dunning_type)
 
 
 PERIOD_TEXTS = ("sales_invoice", "payment_schedule", "series_title", "carried_from")
@@ -991,6 +1053,24 @@ def _consumer_spread(series: str | None, spread: Decimal, consumer: bool) -> Dec
 	return min(spread, _decimal(limit)) if flt(limit) else spread
 
 
+def letter_language(doc) -> str | None:
+	"""The one language a new Dunning's letter is in, for title, body, closing and the title of the reference rate:
+	the customer's print language, as ERPNext copies it to an invoice made in the form; else the invoice's; and where
+	the Dunning Type has no letter text in it, the language of its default letter text."""
+	rows = frappe.get_all(
+		LETTER_TEXT,
+		filters={"parent": doc.dunning_type, "parenttype": DUNNING_TYPE},
+		fields=["language", "is_default_language"],
+		order_by="idx asc",
+	)
+	if not rows:
+		return doc.get("language")
+	wanted = frappe.db.get_value("Customer", doc.customer, "language") or doc.get("language")
+	if wanted in {row.language for row in rows}:
+		return wanted
+	return next((row.language for row in rows if row.is_default_language), rows[0].language)
+
+
 def letter_title_of(dunning_type: str | None, language: str | None) -> str | None:
 	"""The title the letter text of the Dunning Type prints in the language, chosen as ERPNext chooses the letter text:
 	the row of the language, or the default row where the Dunning names none."""
@@ -1001,6 +1081,123 @@ def letter_title_of(dunning_type: str | None, language: str | None) -> str | Non
 	return frappe.db.get_value(LETTER_TEXT, filters, "letter_title") or None
 
 
+def _letter_state(doc) -> tuple:
+	"""What a Dunning's letter says: its claim, deadline, customer kind, waiver, language and type."""
+	return (
+		flt(doc.get("dunning_fee"), 2),
+		flt(doc.get("total_interest"), 2),
+		str(getdate(doc.payment_deadline) if doc.get("payment_deadline") else ""),
+		doc.get("customer_kind") or "",
+		frappe.utils.cint(doc.get("without_charges")),
+		doc.get("language") or "",
+		doc.get("dunning_type") or "",
+	)
+
+
+def _fingerprint(doc) -> str:
+	"""The words of the letter text as last rendered, so that a person's edit is recognised whatever the editor does to
+	the markup."""
+	import hashlib
+
+	words = " ".join(
+		(
+			frappe.utils.strip_html(doc.get("body_text") or "")
+			+ " "
+			+ frappe.utils.strip_html(doc.get("closing_text") or "")
+		).split()
+	)
+	return hashlib.sha256(words.encode()).hexdigest()
+
+
+FIRST_EDIT = "forderungsbote_first_edit"
+
+
+def _note_first_edit(doc) -> None:
+	"""Before a new Dunning's values are computed: whether a person edited the letter text in the unsaved form, against
+	the fingerprint the app stored when it rendered the text, or else against the text the level gives for the form's
+	values; the fingerprint expected is kept in the flags for the render."""
+	if doc.get_doc_before_save() is not None:
+		return
+	expected = doc.get("letter_fingerprint") or _template_fingerprint(doc)
+	if expected and expected != _fingerprint(doc):
+		doc.flags[FIRST_EDIT] = expected
+
+
+def _template_fingerprint(doc, values: dict | None = None) -> str | None:
+	"""The fingerprint of the text the Dunning's level gives in its language, rendered with the Dunning's values (or
+	the values given); None where the level has no letter text."""
+	from erpnext.accounts.doctype.dunning_letter_text.dunning_letter_text import render_letter_text
+
+	filters = {"parent": doc.dunning_type, "parenttype": DUNNING_TYPE}
+	filters |= {"language": doc.language} if doc.get("language") else {"is_default_language": 1}
+	row = frappe.db.get_value(LETTER_TEXT, filters, ["body_text", "closing_text"], as_dict=True)
+	if not row:
+		return None
+	context = values or doc.as_dict()
+	rendered = frappe._dict(
+		body_text=render_letter_text(row.body_text, context, doc.dunning_type) if row.body_text else "",
+		closing_text=render_letter_text(row.closing_text, context, doc.dunning_type)
+		if row.closing_text
+		else "",
+	)
+	return _fingerprint(rendered)
+
+
+def _keep_first_edit(doc, expected: str) -> None:
+	"""On the first save, a text a person edited in the unsaved form stays; the fingerprint of the level's text for
+	what the Dunning claims is kept, so that the edit is recognised from then on, and the text is marked as not
+	renewed where that claim differs from the one the form's text was made for."""
+	doc.letter_fingerprint = _template_fingerprint(doc)
+	doc.letter_outdated = 1 if doc.letter_fingerprint != expected else 0
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_letter_checked(dunning: str) -> None:
+	"""A person confirms a draft's hand-edited letter text against its changed claim: the mark is lifted without a
+	change of the text, and the timeline of the Dunning says who did so and when."""
+	doc = frappe.get_doc(DUNNING, dunning)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_(levels.NOT_A_DRAFT).format(dunning))
+	doc.db_set("letter_outdated", 0)
+	doc.add_comment("Info", _(levels.LETTER_CHECKED_NOTE))
+
+
+def _render_letter(doc) -> None:
+	"""Renders the letter text again where what it says changed against the stored Dunning; a text a person edited
+	since it was last rendered is kept, marked as not renewed and named on saving. The mark is lifted only by a change
+	of the words of the text, by Letter Checked (mark_letter_checked) or by Render Letter Again. On the first save an
+	edit made in the unsaved form is recognised against the text the level gives."""
+	before = doc.get_doc_before_save()
+	if before is None and doc.flags.get(FIRST_EDIT):
+		_keep_first_edit(doc, doc.flags[FIRST_EDIT])
+		return
+	if doc.get("letter_outdated") and before is not None and _fingerprint(before) != _fingerprint(doc):
+		doc.letter_outdated = 0
+	if before is not None and _letter_state(before) == _letter_state(doc):
+		return
+	if before is not None and doc.get("letter_fingerprint") and doc.letter_fingerprint != _fingerprint(doc):
+		doc.letter_outdated = 1
+		frappe.msgprint(_(levels.LETTER_KEPT), indicator="orange", alert=True)
+		return
+	doc.get_dunning_letter_text()
+	doc.letter_fingerprint = _fingerprint(doc)
+	doc.letter_outdated = 0
+
+
+@frappe.whitelist(methods=["POST"])
+def render_letter_again(dunning: str) -> None:
+	"""Replaces a draft's letter text with the text of its level for what it claims now, also where a person edited it."""
+	doc = frappe.get_doc(DUNNING, dunning)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_(levels.NOT_A_DRAFT).format(dunning))
+	doc.get_dunning_letter_text()
+	doc.letter_fingerprint = _fingerprint(doc)
+	doc.letter_outdated = 0
+	doc.save()
+
+
 def charge(doc, method: str | None = None) -> None:
 	"""The hook on the validation of a Dunning: for a Dunning whose type has a level, the level must fit the customer
 	and the Dunning comes after every earlier one of its rows; each row carries interest from the start of default of
@@ -1009,10 +1206,14 @@ def charge(doc, method: str | None = None) -> None:
 	row, towards a consumer at no more than the consumer spread of the series; the fee is the flat sum as the level
 	says; unpaid charges of an earlier Dunning are carried forward where they are still owed on the same footing; the
 	deadline follows. A waiver on the Dunning sets interest and fee to nothing."""
-	doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 	level = level_of(doc.get("dunning_type"))
 	if not level:
+		doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 		return
+	if doc.is_new():
+		_note_first_edit(doc)
+		doc.language = letter_language(doc)
+	doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 	_check_level(level["dunning_type"], doc.company, doc.customer)
 	consumer = is_consumer(doc.customer)
 	kind = levels.kind_of(consumer)
@@ -1033,9 +1234,6 @@ def charge(doc, method: str | None = None) -> None:
 	except ValueError:
 		refuse(levels.UNKNOWN_RULE_CODE, levels.UNKNOWN_RULE, level["interest_start"], level["dunning_type"])
 	deadline = levels.payment_deadline(posting, level["payment_days"])
-	render = str(getdate(doc.payment_deadline) if doc.get("payment_deadline") else None) != str(deadline)
-	render = render or (doc.get("customer_kind") or None) != kind
-	claimed = (flt(doc.get("dunning_fee")), flt(doc.get("total_interest")))
 	doc.payment_deadline = deadline
 	doc.customer_kind = kind
 	series = level["reference_interest_rate"]
@@ -1056,8 +1254,7 @@ def charge(doc, method: str | None = None) -> None:
 		doc.dunning_fee = 0
 		doc.rate_of_interest = 0
 		doc.validate_totals()
-		if render:
-			doc.get_dunning_letter_text()
+		_render_letter(doc)
 		return
 	documents = {name: frappe.get_doc(INVOICE, name) for name in invoices}
 	notices = {name: consumer and consumer_notice(name) for name in invoices}
@@ -1112,14 +1309,19 @@ def charge(doc, method: str | None = None) -> None:
 	notes += _carry_forward(doc, past, precision, level, spread, kind, consumer)
 	doc.charges_note = "\n".join(notes) or None
 	doc.validate_totals()
-	if render or claimed != (flt(doc.dunning_fee), flt(doc.total_interest)):
-		doc.get_dunning_letter_text()
+	_render_letter(doc)
 
 
 def before_submit(doc, method: str | None = None) -> None:
-	"""A Dunning whose interest cannot be computed is not submitted; the refusal carries the code rate_unknown."""
-	if level_of(doc.get("dunning_type")) and doc.get("interest_problem"):
+	"""A Dunning whose interest cannot be computed is not submitted (code rate_unknown), nor one whose hand-edited
+	letter text was kept although what it claims changed since (code letter_outdated): its letter would not fit its
+	figures."""
+	if not level_of(doc.get("dunning_type")):
+		return
+	if doc.get("interest_problem"):
 		refuse(levels.RATE_UNKNOWN_CODE, levels.NOT_SUBMITTABLE, doc.interest_problem)
+	if doc.get("letter_outdated"):
+		refuse(levels.LETTER_OUTDATED_CODE, levels.LETTER_OUTDATED)
 
 
 def validate_type(doc, method: str | None = None) -> None:
@@ -1411,6 +1613,103 @@ def _print_levels(company: str) -> dict[int, frappe._dict]:
 	return {int(row.level): row for row in rows if row.level}
 
 
+def defaults_without_level(company: str | None = None) -> list[frappe._dict]:
+	"""The default Dunning Types without a level of the companies that have levels: a Dunning made from an invoice
+	starts with the default type, so it would start without a level."""
+	filters = {"is_default": 1, "dunning_level": ("in", (0, None))}
+	if company:
+		filters["company"] = company
+	return [
+		row
+		for row in frappe.get_all(
+			DUNNING_TYPE, filters=filters, fields=["name", "company"], order_by="company, name"
+		)
+		if frappe.db.exists(DUNNING_TYPE, {"company": row.company, "dunning_level": (">", 0)})
+	]
+
+
+def _take_default(company: str, names: list[str]) -> None:
+	"""The first level of the names becomes the only default Dunning Type of the company, as a person chose in the
+	dialog that loads the levels."""
+	first = frappe.db.get_value(DUNNING_TYPE, {"name": ("in", names), "dunning_level": 1}, "name")
+	if not first:
+		return
+	for name in frappe.get_all(DUNNING_TYPE, filters={"company": company, "is_default": 1}, pluck="name"):
+		if name != first:
+			frappe.db.set_value(DUNNING_TYPE, name, "is_default", 0)
+	frappe.db.set_value(DUNNING_TYPE, first, "is_default", 1)
+
+
+EXAMPLE = {
+	"customer_name": "Muster Kunde AG",
+	"customer_kind": levels.BUSINESS,
+	"dunning_fee": 40,
+	"total_interest": 9.04,
+}
+
+
+@frappe.whitelist()
+def preview_letter_texts(dunning_type: str) -> list[dict]:
+	"""The letter texts of the Dunning Type rendered with example values, per language: title, body and closing, so that
+	a person reads the letter instead of its template."""
+	from erpnext.accounts.doctype.dunning_letter_text.dunning_letter_text import render_letter_text
+
+	frappe.has_permission(DUNNING_TYPE, "read", dunning_type, throw=True)
+	context = {**EXAMPLE, "posting_date": getdate(), "payment_deadline": getdate()}
+	return [
+		{
+			"language": row.language,
+			"title": row.get("letter_title") or "",
+			"body": render_letter_text(row.body_text, context, dunning_type) if row.body_text else "",
+			"closing": render_letter_text(row.closing_text, context, dunning_type)
+			if row.closing_text
+			else "",
+		}
+		for row in frappe.get_doc(DUNNING_TYPE, dunning_type).dunning_letter_text
+	]
+
+
+def written_language() -> str:
+	"""The language the print app's own level texts and titles were written in, as the person loading the levels chose
+	it (frappe.flags.forderungsbote_written_language), by default the site's language."""
+	language = (
+		frappe.flags.get(WRITTEN_FLAG) or frappe.db.get_single_value("System Settings", "language") or "en"
+	)
+	return language.split("-")[0]
+
+
+@frappe.whitelist()
+def takeover_choice(company: str) -> dict:
+	"""For the dialog that loads the levels: whether the print app kept own texts or titles for the company, and the
+	languages they may be written in, with the site's language first."""
+	kept = _print_levels(company)
+	has = any((row.get("text") or "").strip() or (row.get("title") or "").strip() for row in kept.values())
+	site = written_language()
+	from forderungsbote.presets import germany
+
+	languages = sorted(
+		{text.language for level in germany.LEVELS for text in level.texts}, key=lambda code: code != site
+	)
+	return {"has_texts": has, "languages": languages, "default": site}
+
+
+def takeover_notes(company: str, preset_levels) -> list[str]:
+	"""What loading the levels carries over from the print app only into the language it was written in."""
+	kept = _print_levels(company)
+	written = written_language()
+	languages = sorted({text.language for level in preset_levels for text in level.texts} - {written})
+	notes = []
+	for number, row in sorted(kept.items()):
+		for part, value in (("text", row.get("text")), ("title", row.get("title"))):
+			if (value or "").strip() and languages:
+				notes.append(
+					_(levels.KEPT_IN_ONE_LANGUAGE).format(
+						number, _(part), value.strip(), written, ", ".join(languages)
+					)
+				)
+	return notes
+
+
 def _kept_text(text: str) -> str:
 	"""A level text of the print app as a paragraph of a letter text, with its deadline as the letter prints it. The
 	letter text is a template and its editor turns entities back into characters, so the text itself is kept in raw
@@ -1432,8 +1731,9 @@ def _raw(text: str) -> str:
 
 def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
 	"""The values of a Dunning Type for a preset level, with what the print app kept for its number: days to pay that
-	end before the next level is due, its own text in every language (after the salutation of each), as the print app
-	printed it in every language, and its own title in every language unless it kept a default title."""
+	end before the next level is due, and its own text (after the salutation) and its own title, unless it kept a
+	default title, in the language they were written in (written_language); the other languages keep the preset's
+	text and title, and the notes of the take-over say so."""
 	from forderungsbote.presets.germany import EMPTY_LINE, PRINT_APP_TITLES
 
 	payment_days = preset.payment_days
@@ -1454,7 +1754,10 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 		and (next_wait is None or int(kept.days_to_pay) < next_wait)
 	):
 		payment_days = int(kept.days_to_pay)
+	written = written_language()
 	for row in texts:
+		if row["language"] != written:
+			continue
 		if (kept.get("text") or "").strip():
 			row["body_text"] = (
 				row["body_text"].split("</p>", 1)[0] + "</p>" + EMPTY_LINE + _kept_text(kept.text)
@@ -1486,7 +1789,7 @@ def _final_levels(preset_levels, kept: dict) -> list:
 	its printed title is "Letzte Mahnung" / "Final Reminder" unless the print app kept one of its own."""
 	from dataclasses import replace
 
-	from forderungsbote.presets.germany import FINAL_TITLES, VERBRAUCHER
+	from forderungsbote.presets.germany import FINAL_TITLES, PRINT_APP_TITLES, VERBRAUCHER
 
 	last = max(level.number for level in preset_levels)
 	found = []
@@ -1499,7 +1802,13 @@ def _final_levels(preset_levels, kept: dict) -> list:
 					title=f"Mahnstufe {number}{suffix}",
 					number=number,
 					texts=tuple(
-						replace(text, title=FINAL_TITLES.get(text.language, text.title))
+						replace(
+							text,
+							title=(kept[number].get("title") or "").strip()
+							if text.language == written_language()
+							and (kept[number].get("title") or "").strip() not in ("", *PRINT_APP_TITLES)
+							else FINAL_TITLES.get(text.language, text.title),
+						)
 						for text in level.texts
 					),
 				)
@@ -1535,15 +1844,15 @@ def takeover_gaps() -> list[tuple[str, int, str]]:
 		letters = [letter for doc in docs for letter in doc.dunning_letter_text]
 		if row.days_to_pay and all(int(doc.payment_days or 0) != int(row.days_to_pay) for doc in docs):
 			found.append((row.parent, int(row.level), "days to pay"))
-		if (row.text or "").strip() and any(
-			_kept_text(row.text) not in (letter.body_text or "") for letter in letters
+		if (row.text or "").strip() and not any(
+			_kept_text(row.text) in (letter.body_text or "") for letter in letters
 		):
 			found.append((row.parent, int(row.level), "text"))
 		title = (row.title or "").strip()
 		if (
 			title
 			and title not in PRINT_APP_TITLES
-			and any(letter.letter_title != title for letter in letters)
+			and not any(letter.letter_title == title for letter in letters)
 		):
 			found.append((row.parent, int(row.level), "title"))
 	return found
@@ -1570,7 +1879,11 @@ def german_level_titles(company: str | None = None) -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 def load_german_presets(
-	company: str, income_account: str | None = None, dispatch_rules: str | dict | None = None
+	company: str,
+	income_account: str | None = None,
+	dispatch_rules: str | dict | None = None,
+	take_default: bool | int | str = False,
+	written_in: str | None = None,
 ) -> list[str]:
 	"""The levels of the German preset as Dunning Types of the company; a level the company already has by its title
 	stays as it is. ERPNext keeps the field Dunning Type unique across all companies, so each company's level carries
@@ -1580,6 +1893,15 @@ def load_german_presets(
 	dispatch rule its sending actions use; the preset itself names none, as it cannot know the rules of another app.
 	Returns the names of the Dunning Types."""
 	chosen = json.loads(dispatch_rules) if isinstance(dispatch_rules, str) else dict(dispatch_rules or {})
+	frappe.flags[WRITTEN_FLAG] = written_in
+	try:
+		return _load_german_presets(company, income_account, chosen, take_default)
+	finally:
+		frappe.flags.pop(WRITTEN_FLAG, None)
+
+
+def _load_german_presets(company: str, income_account: str | None, chosen: dict, take_default) -> list[str]:
+	"""load_german_presets with the dispatch rules read and the written language set."""
 	frappe.has_permission(DUNNING_TYPE, "create", throw=True)
 	reference_rates.ensure_presets()
 	preset = next(preset for preset in reference_rates.presets() if preset.name == "Germany")
@@ -1620,6 +1942,13 @@ def load_german_presets(
 				.name
 			)
 		names.append(found)
+	if frappe.utils.cint(take_default):
+		_take_default(company, names)
+	notes = takeover_notes(company, to_load)
+	if notes:
+		frappe.msgprint(
+			"<br>".join(frappe.utils.escape_html(note) for note in notes), title=_(levels.TAKEOVER_TITLE)
+		)
 	return names
 
 
@@ -1673,7 +2002,7 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 		"failed": failed,
 		"lost": [],
 		"not_run": [],
-		"message": _(levels.CREATED).format(len(created)),
+		"message": _(levels.CREATED_ONE) if len(created) == 1 else _(levels.CREATED).format(len(created)),
 	}
 
 

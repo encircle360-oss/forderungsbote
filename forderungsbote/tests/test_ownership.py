@@ -93,6 +93,56 @@ class HandBackTest(data.SiteTestCase):
 		self.assertEqual(frappe.db.get_value("DocType", "SEPA Mandate", "module"), "Forderungsbote")
 
 
+class PropertyTest(data.SiteTestCase):
+	def test_the_app_removes_its_own_property_setters_and_leaves_a_users(self):
+		frappe.db.delete("Property Setter", {"doc_type": "Dunning Type", "field_name": "rate_of_interest"})
+		frappe.get_doc(
+			{
+				"doctype": "Property Setter",
+				"doctype_or_field": "DocField",
+				"doc_type": "Dunning Type",
+				"field_name": "rate_of_interest",
+				"property": "depends_on",
+				"property_type": "Data",
+				"value": "eval:1",
+			}
+		).insert()
+		install.make_properties()
+		self.assertEqual(
+			frappe.db.get_value(
+				"Property Setter",
+				{"doc_type": "Dunning Type", "field_name": "rate_of_interest", "property": "depends_on"},
+				"value",
+			),
+			"eval:1",
+		)
+		frappe.db.set_value(
+			"Property Setter",
+			{"doc_type": "Dunning Type", "field_name": "rate_of_interest", "property": "depends_on"},
+			"value",
+			"eval:!doc.dunning_level",
+		)
+		install.make_properties()
+		self.assertFalse(
+			frappe.db.get_value(
+				"Property Setter",
+				{"doc_type": "Dunning Type", "field_name": "rate_of_interest", "property": "depends_on"},
+				"module",
+			)
+		)
+		install.remove_properties()
+		self.assertEqual(
+			frappe.db.count(
+				"Property Setter", {"doc_type": "Dunning Type", "field_name": "rate_of_interest"}
+			),
+			1,
+		)
+		self.assertFalse(
+			frappe.db.exists("Property Setter", {"doc_type": "Dunning", "field_name": "superseded_by"})
+		)
+		frappe.clear_cache()
+
+
 class UninstallTest(data.SiteTestCase):
 	"""Removing the app drops the tables of its module; mandates and the interest periods of Dunnings are records a
 	company has to keep."""

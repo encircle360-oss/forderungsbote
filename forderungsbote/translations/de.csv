@@ -162,7 +162,6 @@ Dunnings,Mahnungen
 Business,Geschäftskunde
 Load German Levels,Deutsche Mahnstufen laden
 Income Account,Ertragskonto
-"A Dunning cannot be dated {0}, after today.","Eine Mahnung kann nicht auf den {0} datiert werden, nach heute."
 "An earlier Dunning of the same rows whose unpaid charges this Dunning carries forward, so that it never claims less than that one.","Eine frühere Mahnung derselben Zeilen, deren offene Kosten diese Mahnung fortführt, damit sie nie weniger fordert als jene."
 Carried From,Fortgeführt aus
 Choose the income account the charges of the German levels are booked to.,"Wählen Sie das Ertragskonto, auf das die Kosten der deutschen Stufen gebucht werden."
@@ -267,3 +266,42 @@ The printed title of the series of the reference rate in the language of the Dun
 Page,Seite
 "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned.","Ein anderer Auftrag hat gleichzeitig eine Mahnung zu {0} erstellt; die Datenbank hat deshalb diese Transaktion und alles darin Geschriebene rückgängig gemacht. Beginnen Sie neu, dann wird die Mahnung zurückgegeben, die der andere Auftrag erstellt hat."
 "The database ended the run (a deadlock, or another job dunning the same case at the same time), so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them.","Die Datenbank hat den Lauf beendet (eine Verklemmung oder ein anderer Auftrag, der gleichzeitig denselben Fall mahnt); deshalb wurde keine seiner Mahnungen behalten: {0} zuvor erstellte sind rückgängig gemacht, und {1} Fälle liefen nicht. Führen Sie den Bericht für sie erneut aus."
+Forderungsbote needs ERPNext {0} or later; this site has ERPNext {1}. Update ERPNext first.,Forderungsbote braucht ERPNext {0} oder neuer; diese Site hat ERPNext {1}. Aktualisieren Sie zuerst ERPNext.
+"Level {0}: the print app's own {1} ""{2}"" is taken over into the letters in {3}; the letters in {4} keep the preset's.",Stufe {0}: {1} „{2}“ der Druck-App ist in die Schreiben auf {3} übernommen; die Schreiben auf {4} behalten den der Vorlage.
+Taken over from the print app,Aus der Druck-App übernommen
+text,Text
+title,Titel
+days to pay,Zahlungsfrist
+level,Stufe
+1 Dunning created and submitted.,1 Mahnung erstellt und gebucht.
+"A Dunning cannot be dated {0}, as that day is after today.","Eine Mahnung kann nicht auf den {0} datiert werden, da dieser Tag nach heute liegt."
+A Dunning made from an invoice starts with the default type; a default type without a level loses its default.,Eine aus einer Rechnung erstellte Mahnung beginnt mit der Standard-Mahnart; eine Standard-Mahnart ohne Stufe verliert ihre Voreinstellung.
+"Create and submit 1 Dunning for 1 customer, claiming {0} in total?","1 Mahnung für 1 Kunden erstellen und buchen, mit insgesamt {0}?"
+"Create and submit {0} Dunnings for {1} customers, claiming {2} in total?","{0} Mahnungen für {1} Kunden erstellen und buchen, mit insgesamt {2}?"
+Currency of the Dunning,Währung der Mahnung
+Forderungsbote: {0} settings of the print app are not carried over into the dunning levels; the report Receivables Setup Check lists them.,Forderungsbote: {0} Einstellungen der Druck-App sind nicht in die Mahnstufen übernommen; der Bericht „Einrichtungsprüfung“ listet sie.
+Letter Texts with Example Values,Texte mit Beispielwerten
+Load,Laden
+Loaded for {0}: {1},Geladen für {0}: {1}
+Make the payment reminder the default Dunning Type of the company,Die Zahlungserinnerung zur Standard-Mahnart des Unternehmens machen
+Page {0} of {1} ({2} cases),Seite {0} von {1} ({2} Fälle)
+Preview Letter Texts,Texte als Vorschau
+Supersedes {0},Löst ab: {0}
+"The default Dunning Type of {0} is {1}, which has no level, so a Dunning made from an invoice starts without one. Load German Levels offers to make the payment reminder the default; or untick Default on {1}.","Die Standard-Mahnart von {0} ist {1}, die keine Stufe hat; eine aus einer Rechnung erstellte Mahnung beginnt deshalb ohne Stufe. „Deutsche Mahnstufen laden“ bietet an, die Zahlungserinnerung zur Standard-Mahnart zu machen; oder entfernen Sie bei {1} den Haken „Standard“."
+Forderungsbote needs Frappe {0} or later; this site has Frappe {1}. Update Frappe first.,Forderungsbote braucht Frappe {0} oder neuer; diese Site hat Frappe {1}. Aktualisieren Sie zuerst Frappe.
+Language the existing texts are written in,"Sprache, in der die vorhandenen Texte geschrieben sind"
+Letter Fingerprint,Fingerabdruck des Textes
+"The words of the letter text as it was last rendered, by which a hand edit is recognised.","Die Wörter des Textes, wie er zuletzt gerendert wurde, an denen eine Änderung von Hand erkannt wird."
+Letter Text Not Renewed,Text nicht erneuert
+Next,Weiter
+Render Letter Again,Text neu rendern
+The print app kept texts or titles of its own for this company; they are taken over only into the letters in this language.,Die Druck-App führte für dieses Unternehmen eigene Texte oder Titel; sie werden nur in die Schreiben in dieser Sprache übernommen.
+{0} is not a draft; only the letter of a draft can be rendered again.,{0} ist kein Entwurf; nur der Text eines Entwurfs kann neu gerendert werden.
+"{0}: not run, run it again","{0}: nicht gelaufen, erneut ausführen"
+{0}: undone,{0}: rückgängig gemacht
+Confirmed the hand-edited letter text against the changed claim.,Den von Hand bearbeiteten Text gegen die geänderte Forderung bestätigt.
+"Forderungsbote could not read the version of {0} on this site ({1}); it needs {0} {2} or later. Install a released version, or one whose version names its numbers.","Forderungsbote konnte die Version von {0} auf dieser Site nicht lesen ({1}); es braucht {0} {2} oder neuer. Installieren Sie eine veröffentlichte Version oder eine, deren Version ihre Nummern nennt."
+Letter Checked,Text geprüft
+"The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again.","Der Text wurde von Hand bearbeitet und folgt nicht mehr dem, was diese Mahnung fordert. Ändern Sie vor dem Buchen seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Text geprüft“, oder ersetzen Sie ihn mit „Text neu rendern“."
+"What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until its words are changed, it is marked with Letter Checked, or it is rendered again.","Was diese Mahnung fordert, hat sich geändert, nachdem ihr Text von Hand bearbeitet wurde; der Text wurde behalten. Sie kann nicht gebucht werden, bis seine Wörter geändert sind, er mit „Text geprüft“ bestätigt oder neu gerendert ist."
+"What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again.","Was diese Mahnung fordert, hat sich geändert, ihr Text wurde aber von Hand bearbeitet und deshalb nicht erneuert. Ändern Sie seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Text geprüft“, oder ersetzen Sie ihn mit „Text neu rendern“."

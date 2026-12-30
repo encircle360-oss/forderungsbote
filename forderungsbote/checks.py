@@ -4,8 +4,15 @@
 import frappe
 
 from forderungsbote import levels, ownership
-from forderungsbote.dunning_levels import ACTION, individuals_not_marked, rule_names, takeover_gaps
+from forderungsbote.dunning_levels import (
+	ACTION,
+	defaults_without_level,
+	individuals_not_marked,
+	rule_names,
+	takeover_gaps,
+)
 from forderungsbote.findings import (
+	DEFAULT_WITHOUT_LEVEL,
 	DUPLICATE_HOOK,
 	IDLE_TWIN,
 	INDIVIDUAL_AS_BUSINESS,
@@ -42,10 +49,25 @@ def _dispatch_findings(dunning_type: str) -> list[Finding]:
 	return found
 
 
+def translated_values() -> frozenset[str]:
+	"""The values a finding puts into its sentence that are words of the app, not names of records: shown translated."""
+	return frozenset((*levels.PARTS, *levels.SENDING, levels.HAND_OVER, "Standard", "Dunning Letter"))
+
+
+def finding_text(finding: Finding) -> str:
+	"""The sentence of a finding in the language of the session, with the app's own words among its values translated."""
+	words = translated_values()
+	values = [
+		frappe._(value) if isinstance(value, str) and value in words else value for value in finding.values
+	]
+	return frappe._(TEXTS_BY_CODE[finding.code]).format(*values)
+
+
 def print_takeover_gaps() -> None:
-	"""What is not carried over from the print app's settings, in the output of install and migrate."""
-	for gap in takeover_gaps():
-		print(frappe._(TEXTS_BY_CODE[NOT_CARRIED_OVER]).format(*gap))  # noqa: T201 -- the output of install and migrate
+	"""What is not carried over from the print app's settings, as one line of the output of install and migrate."""
+	gaps = takeover_gaps()
+	if gaps:
+		print(frappe._(levels.GAPS_SUMMARY).format(len(gaps)))  # noqa: T201 -- the output of install and migrate
 
 
 SHOWS_INTERNAL_NAME = ("Standard", "Dunning Letter")
@@ -98,6 +120,7 @@ def findings() -> list[Finding]:
 		found += _dispatch_findings(row.name)
 	found += [Finding(NOT_CARRIED_OVER, gap) for gap in takeover_gaps()]
 	found += _internal_name_printed()
+	found += [Finding(DEFAULT_WITHOUT_LEVEL, (row.company, row.name)) for row in defaults_without_level()]
 	for name in frappe.get_all(
 		"Mode of Payment",
 		filters={"sepa_direct_debit": 1, "collected_by_creditor": 0},

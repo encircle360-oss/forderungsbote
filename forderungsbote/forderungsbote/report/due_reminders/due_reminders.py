@@ -1,7 +1,8 @@
 """The report Due Reminders: the cases of a company due for a level on a day, with what each Dunning would claim, and
 those held back with the reason, from which a person selects the ones to dun by hand (forderungsbote/dunning_levels.py).
 Only invoices the user may read are listed. The cases are read in one batched scan; the preview of what each would
-claim builds its Dunning, so the report shows one page of PAGE_SIZE cases at a time."""
+claim builds its Dunning (about QUERIES_PER_PREVIEW queries each, as a test bounds), so the report shows one page of
+PAGE_SIZE cases at a time and says which page of how many."""
 
 import json
 from decimal import Decimal
@@ -12,7 +13,8 @@ from frappe.utils import getdate
 
 from forderungsbote import dunning_levels, levels
 
-PAGE_SIZE = 50
+PAGE_SIZE = 20
+QUERIES_PER_PREVIEW = 150
 
 
 def columns() -> list[dict]:
@@ -102,7 +104,7 @@ def columns() -> list[dict]:
 		},
 		{
 			"fieldname": "dunning_currency",
-			"label": _("Currency"),
+			"label": _("Currency of the Dunning"),
 			"fieldtype": "Link",
 			"options": "Currency",
 			"hidden": 1,
@@ -120,17 +122,33 @@ def execute(filters=None):
 	)
 	page = max(int(filters.get("page") or 1), 1)
 	cases = dunning_levels.due_reminders(filters.company, day, minimum, include_held=True)
+	pages = max(-(-len(cases) // PAGE_SIZE), 1)
+	shown = cases[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+	drafts = dunning_levels.drafts_of(
+		{case["sales_invoice"] for case in shown}, {case["dunning_type"] for case in shown}
+	)
+	future = day > getdate()
 	rows = []
-	for case in cases[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]:
+	for case in shown:
 		row = {
 			**case,
 			"outstanding": float(case["outstanding"]),
 			"payment_schedules": json.dumps(case["payment_schedules"]),
 		}
 		row["state"] = _(levels.STATE_LABELS[case["state"]])
-		if case["state"] == levels.DUE:
+		row["customer_kind"] = _(case["customer_kind"])
+		draft = drafts.get(
+			(case["sales_invoice"], case["dunning_type"], tuple(sorted(case["payment_schedules"])))
+		)
+		if case["state"] == levels.DUE and future:
+			row["state"] = _(levels.FUTURE).format(frappe.utils.formatdate(day))
+		elif case["state"] == levels.DUE and draft and draft.posting_date != day:
+			row["state"] = _(levels.DRAFT_EXISTS).format(
+				draft.name, frappe.utils.formatdate(draft.posting_date)
+			)
+		elif case["state"] == levels.DUE:
 			try:
-				preview = dunning_levels.preview_dunning(
+				preview = dunning_levels.preview_case(
 					case["sales_invoice"], case["payment_schedules"], case["dunning_type"], day
 				)
 			except frappe.ValidationError as error:
@@ -147,4 +165,4 @@ def execute(filters=None):
 				"due": 1,
 			}
 		rows.append(row)
-	return columns(), rows
+	return columns(), rows, _(levels.PAGE_OF).format(page, pages, len(cases))

@@ -15,6 +15,7 @@ from frappe.utils import flt
 from forderungsbote import api, checks, claim, dunning_levels, install, levels
 from forderungsbote.dunning_levels import DunningRefused
 from forderungsbote.findings import (
+	DEFAULT_WITHOUT_LEVEL,
 	INDIVIDUAL_AS_BUSINESS,
 	INTERNAL_NAME_PRINTED,
 	NO_DISPATCH_RULE,
@@ -1080,7 +1081,7 @@ class CarryTest(data.SiteTestCase):
 
 		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
 		third = level("Muster-Letzte", 3, spread=8, fee=0, wait=15, kind=levels.BUSINESS)
-		_columns, rows = report.execute({"company": data.COMPANY})
+		_columns, rows, _page = report.execute({"company": data.COMPANY})
 		(row,) = [row for row in rows if row["sales_invoice"] == self.invoice.name]
 		self.assertEqual(
 			(row["dunning_type"], row["charges_note"]),
@@ -1635,6 +1636,292 @@ class LetterWordingTest(data.SiteTestCase):
 					self.assertNotIn(named["interest"], nothing)
 
 
+class LetterLanguageTest(data.SiteTestCase):
+	"""A Dunning's letter follows one language: the customer's print language as ERPNext copies it to the invoice in
+	the form, else the invoice's, else the default letter text of the level."""
+
+	def test_the_customer_language_decides_and_every_part_follows_it(self):
+		dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		reminder = frappe.db.get_value("Dunning Type", {"company": data.COMPANY, "dunning_level": 1}, "name")
+		frappe.db.set_value("Customer", data.CUSTOMER, "language", "en")
+		dunning = by_hand(overdue(due=-40, language="de").name, reminder)
+		self.assertEqual((dunning.language, dunning.letter_title), ("en", "Payment Reminder"))
+		self.assertIn("Dear Sir or Madam", dunning.body_text)
+		self.assertIn("Kind regards", dunning.closing_text)
+		frappe.db.set_value("Customer", data.CUSTOMER, "language", "fr")
+		other = by_hand(overdue(due=-40, language="fr").name, reminder)
+		self.assertEqual((other.language, other.letter_title), ("de", "Zahlungserinnerung"))
+		self.assertIn("Sehr geehrte Damen und Herren", other.body_text)
+
+
+class LevelLessLanguageTest(data.SiteTestCase):
+	def test_a_type_without_a_level_keeps_the_language_of_the_invoice(self):
+		frappe.db.set_value("Customer", data.CUSTOMER, "language", "en")
+		plain = frappe.get_doc(
+			{
+				"doctype": "Dunning Type",
+				"dunning_type": "Muster-Ohne-Stufe",
+				"company": data.COMPANY,
+				"cost_center": frappe.db.get_value("Company", data.COMPANY, "cost_center"),
+				"dunning_letter_text": [
+					{"language": "de", "is_default_language": 1, "body_text": "<p>Deutsch</p>"},
+					{"language": "en", "body_text": "<p>English</p>"},
+				],
+			}
+		).insert()
+		dunning = by_hand(overdue(language="de").name, plain.name)
+		self.assertEqual((dunning.language, dunning.body_text), ("de", "<p>Deutsch</p>"))
+
+
+class WaiverLetterTest(data.SiteTestCase):
+	def test_a_waiver_renders_the_letter_again_so_that_it_claims_nothing(self):
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie" + germany.CHARGES_DE + ".</p>",
+					}
+				]
+			}
+		).save()
+		dunning = by_hand(overdue(due=-60, language="de").name, name)
+		self.assertIn("Zinsen und Kosten", dunning.body_text)
+		dunning.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		dunning.save()
+		self.assertNotIn("Zinsen", dunning.body_text)
+		self.assertNotIn("Kosten", dunning.body_text)
+
+
+class HandEditTest(data.SiteTestCase):
+	"""A person's edit of a draft's letter text is kept; the text is rendered anew only where nobody edited it."""
+
+	def setUp(self):
+		super().setUp()
+		series()
+		self.name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		frappe.get_doc("Dunning Type", self.name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie" + germany.CHARGES_DE + ".</p>",
+					}
+				]
+			}
+		).save()
+		self.dunning = by_hand(overdue(due=-60, language="de").name, self.name)
+
+	def test_a_hand_edit_survives_a_plain_save(self):
+		self.dunning.body_text += "<p>Muster-Zusatz von Hand.</p>"
+		self.dunning.save()
+		self.assertIn(
+			"Muster-Zusatz von Hand", frappe.db.get_value("Dunning", self.dunning.name, "body_text")
+		)
+		self.assertFalse(self.dunning.letter_outdated)
+
+	def test_a_claim_change_renders_an_untouched_text_anew(self):
+		self.dunning.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		self.dunning.save()
+		self.assertNotIn("Kosten", self.dunning.body_text)
+		self.assertFalse(self.dunning.letter_outdated)
+
+	def test_a_claim_change_keeps_an_edited_text_says_so_and_refuses_the_submit_until_rendered_anew(self):
+		self.dunning.body_text += "<p>Muster-Zusatz von Hand.</p>"
+		self.dunning.save()
+		self.dunning.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		self.dunning.save()
+		self.assertIn("Muster-Zusatz von Hand", self.dunning.body_text)
+		self.assertTrue(self.dunning.letter_outdated)
+		self.assertIn(levels.LETTER_KEPT, " ".join(str(message) for message in frappe.get_message_log()))
+		with self.assertRaises(DunningRefused) as raised:
+			self.dunning.submit()
+		self.assertEqual(raised.exception.code, levels.LETTER_OUTDATED_CODE)
+		dunning_levels.render_letter_again(self.dunning.name)
+		again = frappe.get_doc("Dunning", self.dunning.name)
+		self.assertNotIn("Muster-Zusatz von Hand", again.body_text)
+		self.assertFalse(again.letter_outdated)
+		again.submit()
+
+	def marked(self):
+		self.dunning.body_text += "<p>Muster-Zusatz von Hand.</p>"
+		self.dunning.save()
+		self.dunning.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		self.dunning.save()
+		self.assertTrue(self.dunning.letter_outdated)
+
+	def test_a_change_of_markup_only_keeps_the_mark_and_a_change_of_words_lifts_it(self):
+		self.marked()
+		self.dunning.body_text = self.dunning.body_text.replace(
+			"<p>Muster-Zusatz", '<p class="ql-align-left">Muster-Zusatz'
+		)
+		self.dunning.save()
+		self.assertTrue(self.dunning.letter_outdated)
+		self.dunning.body_text = self.dunning.body_text.replace(
+			"Muster-Zusatz von Hand", "Muster-Zusatz geprüft"
+		)
+		self.dunning.save()
+		self.assertFalse(self.dunning.letter_outdated)
+
+	def test_letter_checked_lifts_the_mark_without_a_change_and_says_so_in_the_timeline(self):
+		self.marked()
+		dunning_levels.mark_letter_checked(self.dunning.name)
+		again = frappe.get_doc("Dunning", self.dunning.name)
+		self.assertFalse(again.letter_outdated)
+		self.assertIn("Muster-Zusatz von Hand", again.body_text)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Dunning", "reference_name": again.name},
+			pluck="content",
+		)
+		self.assertTrue(any(levels.LETTER_CHECKED_NOTE in (content or "") for content in comments), comments)
+		again.submit()
+
+
+class FirstSaveTest(data.SiteTestCase):
+	def test_an_edit_made_before_the_first_save_is_kept_and_recognised_from_then_on(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Bitte zahlen Sie" + germany.CHARGES_DE + ".</p>",
+					}
+				]
+			}
+		).save()
+		invoice = overdue(due=-60, language="de")
+		untouched = create_dunning(invoice.name)
+		dunning_levels._use_type(untouched, name)
+		untouched.insert()
+		self.assertNotIn("Muster-Zusatz", untouched.body_text)
+		edited = create_dunning(overdue(due=-60, language="de").name)
+		dunning_levels._use_type(edited, name)
+		edited.body_text = (edited.body_text or "") + "<p>Muster-Zusatz vor dem Speichern.</p>"
+		edited.insert()
+		self.assertIn("Muster-Zusatz vor dem Speichern", edited.body_text)
+		edited.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		edited.save()
+		self.assertIn("Muster-Zusatz vor dem Speichern", edited.body_text)
+		self.assertTrue(edited.letter_outdated)
+
+
+class DeskTest(data.SiteTestCase):
+	def test_one_dunning_is_named_in_the_singular_and_a_date_is_formatted_for_the_user(self):
+		reminder = level("Muster-Erinnerung", 1)
+		case = {"sales_invoice": overdue().name, "payment_schedules": [], "dunning_type": reminder}
+		result = dunning_levels.create_due_dunnings(data.COMPANY, [case])
+		self.assertEqual(result["message"], levels.CREATED_ONE)
+		with self.assertRaises(DunningRefused) as raised:
+			dunning_levels.create_due_dunnings(data.COMPANY, [case], data.days(1))
+		self.assertIn(frappe.utils.formatdate(data.days(1)), str(raised.exception))
+		with (
+			mock.patch.object(frappe.utils, "formatdate", return_value="Muster-Datum"),
+			self.assertRaises(DunningRefused) as again,
+		):
+			dunning_levels.create_due_dunnings(data.COMPANY, [case], data.days(1))
+		self.assertIn("Muster-Datum", str(again.exception))
+
+	def test_a_default_type_without_a_level_is_a_finding_and_loading_the_levels_can_take_the_default(self):
+		old = frappe.get_doc(
+			{
+				"doctype": "Dunning Type",
+				"dunning_type": "Muster-Alt",
+				"company": data.COMPANY,
+				"is_default": 1,
+				"cost_center": frappe.db.get_value("Company", data.COMPANY, "cost_center"),
+			}
+		).insert()
+		names = dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		found = [finding.values for finding in checks.findings() if finding.code == DEFAULT_WITHOUT_LEVEL]
+		self.assertEqual(found, [(data.COMPANY, old.name)])
+		other = frappe.db.get_value("Dunning Type", {"name": ("in", names), "dunning_level": 2}, "name")
+		frappe.db.set_value("Dunning Type", other, "is_default", 1)
+		dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"), take_default=1)
+		self.assertEqual(frappe.db.get_value("Dunning Type", old.name, "is_default"), 0)
+		self.assertEqual(frappe.db.count("Dunning Type", {"company": data.COMPANY, "is_default": 1}), 1)
+		first = frappe.db.get_value("Dunning Type", {"name": ("in", names), "dunning_level": 1}, "name")
+		self.assertEqual(frappe.db.get_value("Dunning Type", first, "is_default"), 1)
+		self.assertEqual(
+			[finding for finding in checks.findings() if finding.code == DEFAULT_WITHOUT_LEVEL], []
+		)
+
+	def test_the_letter_texts_of_a_level_are_previewed_with_example_values(self):
+		names = dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		first = frappe.db.get_value("Dunning Type", {"name": ("in", names), "dunning_level": 1}, "name")
+		previews = {row["language"]: row for row in dunning_levels.preview_letter_texts(first)}
+		self.assertEqual(previews["de"]["title"], "Zahlungserinnerung")
+		self.assertIn("Sehr geehrte Damen und Herren", previews["de"]["body"])
+		self.assertNotIn("{{", previews["de"]["body"] + previews["en"]["body"])
+		self.assertIn("Kind regards", previews["en"]["closing"])
+
+	def test_the_forms_show_what_a_level_uses_and_the_successor(self):
+		rate = frappe.get_meta("Dunning Type").get_field("rate_of_interest")
+		self.assertEqual((rate.depends_on, rate.in_list_view), ("eval:!doc.dunning_level", 0))
+		self.assertEqual(frappe.get_meta("Dunning").get_field("superseded_by").hidden, 0)
+		self.assertEqual(frappe.get_meta("Dunning").get_field("customer_kind").fieldtype, "Select")
+
+	def test_the_takeover_gaps_are_one_line_of_the_migrate_output(self):
+		with (
+			mock.patch.object(checks, "takeover_gaps", return_value=[(data.COMPANY, 1, "level")] * 4),
+			mock.patch("builtins.print") as printed,
+		):
+			checks.print_takeover_gaps()
+		self.assertEqual(printed.call_count, 1)
+
+	def test_a_draft_of_one_instalment_does_not_hold_back_the_case_of_another(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		reminder = level("Muster-Erinnerung", 1)
+		letter = level("Muster-Mahnung", 2, wait=15)
+		invoice = overdue(due=(-60, -40))
+		first, second = (row.name for row in invoice.payment_schedule)
+		by_hand(invoice.name, reminder, posting=-30, rows=[first], submit=True)
+		api.make_dunning(invoice.name, [first], letter, posting_date=data.days(-1))
+		_columns, rows, _page = report.execute({"company": data.COMPANY})
+		states = {
+			tuple(json.loads(row["payment_schedules"])): row
+			for row in rows
+			if row["sales_invoice"] == invoice.name
+		}
+		self.assertFalse(states[(first,)].get("due"))
+		self.assertTrue(states[(second,)].get("due"))
+
+	def test_the_report_shows_what_creation_would_refuse_instead_of_figures(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		reminder = level("Muster-Erinnerung", 1)
+		invoice = overdue()
+		api.make_dunning(invoice.name, [], reminder, posting_date=data.days(-1))
+		_columns, rows, _page = report.execute({"company": data.COMPANY})
+		(row,) = [row for row in rows if row["sales_invoice"] == invoice.name]
+		self.assertFalse(row.get("due"))
+		self.assertIn(frappe.utils.formatdate(data.days(-1)), row["state"])
+		_columns, later, _page = report.execute({"company": data.COMPANY, "date": data.days(1)})
+		self.assertFalse([row for row in later if row.get("due")])
+
+	def test_the_report_names_its_pages_and_previews_a_page_with_a_bounded_number_of_queries(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		level("Muster-Erinnerung", 1)
+		for _index in range(3):
+			overdue()
+		with mock.patch.object(report, "PAGE_SIZE", 2):
+			result = report.execute({"company": data.COMPANY, "page": 1})
+			count, _found = queries(lambda: report.execute({"company": data.COMPANY, "page": 2}))
+		self.assertIn("1", result[2])
+		self.assertLessEqual(count, report.QUERIES_PER_PREVIEW * 2 + 40, f"{count} queries for a page of 2")
+
+
 class PrintFormatTest(data.SiteTestCase):
 	def test_a_company_with_levels_whose_letters_would_print_the_internal_name_is_a_finding(self):
 		level("Muster-Erinnerung", 1)
@@ -1771,7 +2058,8 @@ class TakeOverTest(IntegrationTestCase):
 			1, "Erste Erinnerung", 10, "Bitte zahlen Sie bis {deadline}. {{ frappe.session.user }} {% if 1 %}"
 		)
 		self.row(2, "Mahnung", 20, "")
-		self.row(4)
+		self.row(4, "Allerletzte Mahnung")
+		frappe.db.set_single_value("System Settings", "language", "de")
 		self.assertEqual(
 			dunning_levels.german_level_titles(data.COMPANY)[-2:],
 			["Mahnstufe 4", "Mahnstufe 4 (Verbraucher)"],
@@ -1785,9 +2073,13 @@ class TakeOverTest(IntegrationTestCase):
 		self.assertEqual(first.payment_days, 10)
 		self.assertEqual(
 			sorted((row.language, row.letter_title) for row in first.dunning_letter_text),
-			[("de", "Erste Erinnerung"), ("en", "Erste Erinnerung")],
+			[("de", "Erste Erinnerung"), ("en", "Payment Reminder")],
 		)
-		self.assertTrue(all("Bitte zahlen Sie bis" in row.body_text for row in first.dunning_letter_text))
+		texts = {row.language: row.body_text for row in first.dunning_letter_text}
+		self.assertIn("Bitte zahlen Sie bis", texts["de"])
+		self.assertNotIn("Bitte zahlen Sie bis", texts["en"])
+		notes = " ".join(str(message) for message in frappe.get_message_log())
+		self.assertIn("Erste Erinnerung", notes)
 		for row in first.dunning_letter_text:
 			rest = row.body_text.split("</p>", 1)[1]
 			self.assertTrue(rest.startswith(germany.EMPTY_LINE + "<p>"), row.body_text)
@@ -1818,7 +2110,7 @@ class TakeOverTest(IntegrationTestCase):
 				(row.language, row.letter_title)
 				for row in frappe.get_doc("Dunning Type", final[0].name).dunning_letter_text
 			),
-			[("de", "Letzte Mahnung"), ("en", "Final Reminder")],
+			[("de", "Allerletzte Mahnung"), ("en", "Final Reminder")],
 		)
 		self.assertEqual(self.gaps(), [(data.COMPANY, 2, "days to pay")])
 
@@ -1837,7 +2129,7 @@ class ReportTest(data.SiteTestCase):
 
 		reminder = level("Muster-Erinnerung", 1)
 		invoice = overdue(due=-10)
-		_columns, rows = report.execute({"company": data.COMPANY, "date": data.days(-1)})
+		_columns, rows, _page = report.execute({"company": data.COMPANY, "date": data.days(-1)})
 		(row,) = [row for row in rows if row["sales_invoice"] == invoice.name]
 		self.assertEqual(
 			(row["dunning_type"], row["payment_deadline"], row["grand_total"]),
