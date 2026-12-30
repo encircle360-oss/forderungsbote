@@ -171,23 +171,74 @@ def test_an_untouched_draft_stays_untouched_after_a_change_of_type(page, documen
 	assert page.evaluate("() => cur_frm.doc.letter_outdated") == 0
 
 
-def test_an_edit_survives_an_erpnext_that_renamed_its_letter_event(page, documents):
-	"""Stands for a later ERPNext whose form refills the letter from another handler than the one the app replaces:
-	the app's own fill is off, a stand-in refills the text on a change of language; the edit is put back and asked
-	about."""
-	new_dunning_with_letter(page, documents)
+def act_as_erpnext_with_a_renamed_letter_event(page, refill: bool) -> None:
+	"""Stands for a later ERPNext whose handler of the language field refills the letter from another handler than the
+	one the app replaces: the app's own fill is off, and where asked a stand-in in ERPNext's place (before the app's
+	own handlers of the field) refills the text from the server."""
 	page.evaluate(
-		"""() => {
+		"""(refill) => {
 			forderungsbote.letter.erpnext_handlers_removed = 0;
-			frappe.ui.form.on('Dunning', {
-				language(frm) {
+			if (refill) {
+				const handlers = frappe.ui.form.get_event_handler_list('Dunning', 'language');
+				const own = handlers.findIndex((handler) => handler.forderungsbote_letter_check);
+				handlers.splice(own, 0, (frm) => {
 					frm.call('get_dunning_letter_text').then(() => frm.refresh_fields());
-				},
-			});
-		}"""
+				});
+			}
+		}""",
+		refill,
 	)
+
+
+def settle(page) -> None:
+	page.evaluate("() => new Promise((resolve) => frappe.after_ajax(resolve))")
+
+
+def test_an_edit_survives_an_erpnext_that_renamed_its_letter_event(page, documents):
+	new_dunning_with_letter(page, documents)
+	act_as_erpnext_with_a_renamed_letter_event(page, refill=True)
 	page.evaluate("() => { cur_frm.doc.body_text = '<p>Muster-Text von Hand</p>'; }")
 	page.evaluate("() => { cur_frm.set_value('language', 'en'); }")
 	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
 	answer_no(page)
 	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")
+
+
+def test_typing_after_no_is_kept(page, documents):
+	new_dunning_with_letter(page, documents)
+	edit_and_choose_the_type_again(page, documents)
+	answer_no(page)
+	page.evaluate("() => cur_frm.set_value('body_text', '<p>Muster-Text von Hand, korrigiert</p>')")
+	settle(page)
+	assert page.locator(".modal.show").count() == 0
+	assert "korrigiert" in page.evaluate("() => cur_frm.doc.body_text")
+
+
+def test_typing_after_a_change_is_kept_where_erpnext_renamed_its_event(page, documents):
+	new_dunning_with_letter(page, documents)
+	act_as_erpnext_with_a_renamed_letter_event(page, refill=False)
+	page.evaluate("() => cur_frm.set_value('body_text', '<p>Muster-Text von Hand</p>')")
+	page.evaluate("() => cur_frm.set_value('language', 'en')")
+	settle(page)
+	page.evaluate("() => cur_frm.set_value('body_text', '<p>Muster-Text von Hand, korrigiert</p>')")
+	page.evaluate("() => cur_frm.script_manager.trigger('validate')")
+	settle(page)
+	assert page.locator(".modal.show").count() == 0
+	assert "korrigiert" in page.evaluate("() => cur_frm.doc.body_text")
+
+
+def test_another_dunning_keeps_its_text_where_erpnext_renamed_its_event(page, documents):
+	open_form(page, "dunning", documents["edited"])
+	act_as_erpnext_with_a_renamed_letter_event(page, refill=False)
+	page.evaluate("() => cur_frm.set_value('language', 'en')")
+	settle(page)
+	page.evaluate("(name) => { frappe.set_route('Form', 'Dunning', name); }", documents["draft"])
+	page.wait_for_function("(name) => cur_frm.doc.name === name", arg=documents["draft"])
+	page.evaluate("() => cur_frm.script_manager.trigger('validate')")
+	settle(page)
+	stored = page.evaluate(
+		"async (name) => (await frappe.db.get_value('Dunning', name, 'body_text')).message.body_text",
+		documents["draft"],
+	)
+	assert page.locator(".modal.show").count() == 0
+	assert page.evaluate("() => cur_frm.doc.body_text") == stored
