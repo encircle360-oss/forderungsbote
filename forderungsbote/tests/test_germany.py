@@ -103,8 +103,8 @@ class GermanLevelsTest(TestCase):
 				"en": "<p>Dear Sir or Madam,</p>",
 			},
 			levels.CONSUMER: {
-				"de": "<p>Guten Tag {{ customer_name }},</p>",
-				"en": "<p>Dear {{ customer_name }},</p>",
+				"de": "<p>Guten Tag {{ customer_name | e }},</p>",
+				"en": "<p>Dear {{ customer_name | e }},</p>",
 			},
 		}
 		for level in germany.LEVELS:
@@ -121,6 +121,15 @@ class GermanLevelsTest(TestCase):
 					second = text.body.split("</p>", 1)[1]
 					self.assertTrue(second.startswith("<p>") and second[3].isupper())
 					self.assertTrue(text.closing)
+
+	def test_every_value_a_letter_text_prints_is_escaped(self):
+		import re
+
+		for level in germany.LEVELS:
+			for text in level.texts:
+				for expression in re.findall(r"{{(.*?)}}", text.body + text.closing):
+					with self.subTest(level=level.title, language=text.language, expression=expression):
+						self.assertTrue(expression.strip().endswith("| e"), expression)
 
 	def test_the_english_letters_refer_to_the_previous_letter_by_its_printed_title(self):
 		english = {
