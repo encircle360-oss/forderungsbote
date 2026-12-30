@@ -11,6 +11,7 @@ it, of the automation. Amounts of a case are in the currency of the receivable a
 a Dunning are in its own currency, its fee converted from the currency of the company."""
 
 import json
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -44,6 +45,7 @@ LEVEL_FIELDS = (
 SAVEPOINT = "forderungsbote_due_dunning"
 MINIMUM = Decimal(1)
 PRINT_LEVELS = "Business Document Dunning Level"
+LETTER_TEXT = "Dunning Letter Text"
 NOT_CARRIED_TABLE = "charges_not_carried"
 
 
@@ -494,6 +496,7 @@ def preview_dunning(
 		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
 		"interest_problem": dunning.interest_problem or None,
 		"charges_note": dunning.charges_note or None,
+		"letter_title": dunning.letter_title or None,
 		"actions": actions_of(dunning_type),
 		"periods": [
 			{
@@ -781,6 +784,16 @@ def _consumer_spread(series: str | None, spread: Decimal, consumer: bool) -> Dec
 	return min(spread, _decimal(limit)) if flt(limit) else spread
 
 
+def letter_title_of(dunning_type: str | None, language: str | None) -> str | None:
+	"""The title the letter text of the Dunning Type prints in the language, chosen as ERPNext chooses the letter text:
+	the row of the language, or the default row where the Dunning names none."""
+	if not dunning_type:
+		return None
+	filters = {"parent": dunning_type, "parenttype": DUNNING_TYPE}
+	filters |= {"language": language} if language else {"is_default_language": 1}
+	return frappe.db.get_value(LETTER_TEXT, filters, "letter_title") or None
+
+
 def charge(doc, method: str | None = None) -> None:
 	"""The hook on the validation of a Dunning: for a Dunning whose type has a level, the level must fit the customer
 	and the Dunning comes after every earlier one of its rows; each row carries interest from the start of default of
@@ -789,6 +802,7 @@ def charge(doc, method: str | None = None) -> None:
 	row, towards a consumer at no more than the consumer spread of the series; the fee is the flat sum as the level
 	says; unpaid charges of an earlier Dunning are carried forward where they are still owed on the same footing; the
 	deadline follows. A waiver on the Dunning sets interest and fee to nothing."""
+	doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 	level = level_of(doc.get("dunning_type"))
 	if not level:
 		return
@@ -813,6 +827,7 @@ def charge(doc, method: str | None = None) -> None:
 		refuse(levels.UNKNOWN_RULE_CODE, levels.UNKNOWN_RULE, level["interest_start"], level["dunning_type"])
 	deadline = levels.payment_deadline(posting, level["payment_days"])
 	render = str(getdate(doc.payment_deadline) if doc.get("payment_deadline") else None) != str(deadline)
+	render = render or (doc.get("customer_kind") or None) != kind
 	doc.payment_deadline = deadline
 	doc.customer_kind = kind
 	series = level["reference_interest_rate"]
@@ -1173,21 +1188,43 @@ def dispatch_channels() -> list[str]:
 
 
 def _print_levels(company: str) -> dict[int, frappe._dict]:
-	"""The days to pay and texts the print app kept for the levels of the company, where its table exists."""
+	"""The titles, days to pay and texts the print app kept for the levels of the company, where its table exists."""
 	if not frappe.db.table_exists(PRINT_LEVELS):
 		return {}
 	table = frappe.qb.DocType(PRINT_LEVELS)
 	rows = (
 		frappe.qb.from_(table)
-		.select(table.level, table.days_to_pay, table.text)
+		.select(table.level, table.title, table.days_to_pay, table.text)
 		.where(table.parent == company)
 		.run(as_dict=True)
 	)
 	return {int(row.level): row for row in rows if row.level}
 
 
-def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
+def _kept_text(text: str) -> str:
+	"""A level text of the print app as a paragraph of a letter text, with its deadline as the letter prints it. The
+	letter text is a template and its editor turns entities back into characters, so the text itself is kept in raw
+	blocks: what looks like a template in it prints as it reads."""
 	from forderungsbote.presets.germany import DEADLINE
+
+	parts = frappe.utils.escape_html(text).split("{deadline}")
+	return "<p>" + DEADLINE.join(_raw(part) for part in parts) + "</p>"
+
+
+def _raw(text: str) -> str:
+	"""Text that a template prints as it is, even where it holds the tag that would end the raw block."""
+	if not text:
+		return ""
+	closing = re.compile(r"{%-?\s*endraw\s*-?%}")
+	text = closing.sub(lambda match: "{% endraw %}{{ '" + match.group(0) + "' }}{% raw %}", text)
+	return "{% raw %}" + text + "{% endraw %}"
+
+
+def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
+	"""The values of a Dunning Type for a preset level, with what the print app kept for its number: days to pay that
+	end before the next level is due, its own text in every language (after the salutation of each), as the print app
+	printed it in every language, and its own title in every language unless it kept a default title."""
+	from forderungsbote.presets.germany import PRINT_APP_TITLES
 
 	payment_days = preset.payment_days
 	texts = [
@@ -1196,20 +1233,22 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 			"is_default_language": 1 if index == 0 else 0,
 			"body_text": text.body,
 			"closing_text": text.closing,
+			"letter_title": text.title or None,
 		}
 		for index, text in enumerate(preset.texts)
 	]
+	kept = kept or frappe._dict()
 	if (
-		kept
-		and kept.days_to_pay
+		kept.get("days_to_pay")
 		and int(kept.days_to_pay) > 0
 		and (next_wait is None or int(kept.days_to_pay) < next_wait)
 	):
 		payment_days = int(kept.days_to_pay)
-	if kept and (kept.text or "").strip() and texts:
-		texts[0]["body_text"] = (
-			"<p>" + frappe.utils.escape_html(kept.text).replace("{deadline}", DEADLINE) + "</p>"
-		)
+	for row in texts:
+		if (kept.get("text") or "").strip():
+			row["body_text"] = row["body_text"].split("</p>", 1)[0] + "</p>" + _kept_text(kept.text)
+		if (kept.get("title") or "").strip() and kept.title.strip() not in PRINT_APP_TITLES:
+			row["letter_title"] = kept.title.strip()
 	return {
 		"dunning_type": preset.title,
 		"dunning_fee": float(preset.fee),
@@ -1229,6 +1268,75 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 	}
 
 
+def _final_levels(preset_levels, kept: dict) -> list:
+	"""A level for each number above the preset's that the print app kept (its "Letzte Mahnung" and beyond), for each
+	kind of customer with the rules of the preset's last level of that kind, so that no level a company used is lost;
+	its printed title is "Letzte Mahnung" / "Final Reminder" unless the print app kept one of its own."""
+	from dataclasses import replace
+
+	from forderungsbote.presets.germany import FINAL_TITLES, VERBRAUCHER
+
+	last = max(level.number for level in preset_levels)
+	found = []
+	for number in sorted(number for number in kept if number > last):
+		for level in (level for level in preset_levels if level.number == last):
+			suffix = VERBRAUCHER if level.title.endswith(VERBRAUCHER) else ""
+			found.append(
+				replace(
+					level,
+					title=f"Mahnstufe {number}{suffix}",
+					number=number,
+					texts=tuple(
+						replace(text, title=FINAL_TITLES.get(text.language, text.title))
+						for text in level.texts
+					),
+				)
+			)
+	return found
+
+
+def takeover_gaps() -> list[tuple[str, int, str]]:
+	"""What the print app kept for a dunning level of a company that the levels of the company do not carry: the
+	level itself, its days to pay, its text or its own title; as (company, level number, part)."""
+	from forderungsbote.presets.germany import PRINT_APP_TITLES
+
+	if not frappe.db.table_exists(PRINT_LEVELS):
+		return []
+	table = frappe.qb.DocType(PRINT_LEVELS)
+	found = []
+	for row in (
+		frappe.qb.from_(table)
+		.select(table.parent, table.level, table.title, table.days_to_pay, table.text)
+		.orderby(table.parent)
+		.orderby(table.level)
+		.run(as_dict=True)
+	):
+		if not row.level or not frappe.db.exists("Company", row.parent):
+			continue
+		names = frappe.get_all(
+			DUNNING_TYPE, filters={"company": row.parent, "dunning_level": int(row.level)}, pluck="name"
+		)
+		if not names:
+			found.append((row.parent, int(row.level), "level"))
+			continue
+		docs = [frappe.get_doc(DUNNING_TYPE, name) for name in names]
+		letters = [letter for doc in docs for letter in doc.dunning_letter_text]
+		if row.days_to_pay and all(int(doc.payment_days or 0) != int(row.days_to_pay) for doc in docs):
+			found.append((row.parent, int(row.level), "days to pay"))
+		if (row.text or "").strip() and any(
+			_kept_text(row.text) not in (letter.body_text or "") for letter in letters
+		):
+			found.append((row.parent, int(row.level), "text"))
+		title = (row.title or "").strip()
+		if (
+			title
+			and title not in PRINT_APP_TITLES
+			and any(letter.letter_title != title for letter in letters)
+		):
+			found.append((row.parent, int(row.level), "title"))
+	return found
+
+
 def _with_rule(values: dict, rule: str | None) -> dict:
 	"""The values of a preset level with the dispatch rule on its sending actions."""
 	if rule:
@@ -1239,11 +1347,13 @@ def _with_rule(values: dict, rule: str | None) -> dict:
 
 
 @frappe.whitelist()
-def german_level_titles() -> list[str]:
-	"""The titles of the levels of the German preset, for the dialog that loads them."""
+def german_level_titles(company: str | None = None) -> list[str]:
+	"""The titles of the levels loading the German preset creates for the company, for the dialog that offers a
+	dispatch rule for each: the preset's levels and those above them that the print app kept for the company."""
 	from forderungsbote.presets import germany
 
-	return [level.title for level in germany.LEVELS]
+	extra = _final_levels(germany.LEVELS, _print_levels(company)) if company else []
+	return [level.title for level in (*germany.LEVELS, *extra)]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1251,7 +1361,9 @@ def load_german_presets(
 	company: str, income_account: str | None = None, dispatch_rules: str | dict | None = None
 ) -> list[str]:
 	"""The levels of the German preset as Dunning Types of the company; a level the company already has by its title
-	stays as it is. A level that charges needs the income account its charges are booked to. Days to pay and texts the
+	stays as it is. ERPNext keeps the field Dunning Type unique across all companies, so each company's level carries
+	the company's abbreviation there ("Zahlungserinnerung (MHG)"); what a letter prints is the title of its letter text
+	in its language. A level that charges needs the income account its charges are booked to. Days to pay and texts the
 	print app kept for a level are taken over where its table exists. `dispatch_rules` names, per title of a level, the
 	dispatch rule its sending actions use; the preset itself names none, as it cannot know the rules of another app.
 	Returns the names of the Dunning Types."""
@@ -1263,15 +1375,20 @@ def load_german_presets(
 		frappe.throw(_(levels.NEEDS_INCOME_ACCOUNT))
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	kept = _print_levels(company)
+	to_load = [*preset.levels, *_final_levels(preset.levels, kept)]
 	next_waits = {
 		level.number: min(
-			(other.wait_days for other in preset.levels if other.number == level.number + 1), default=None
+			(other.wait_days for other in to_load if other.number == level.number + 1), default=None
 		)
-		for level in preset.levels
+		for level in to_load
 	}
+	abbr = frappe.db.get_value("Company", company, "abbr")
 	names = []
-	for level in sorted(preset.levels, key=lambda level: level.number):
-		found = frappe.db.get_value(DUNNING_TYPE, {"dunning_type": level.title, "company": company}, "name")
+	for level in sorted(to_load, key=lambda level: level.number):
+		own_title = f"{level.title} ({abbr})"
+		found = frappe.db.get_value(
+			DUNNING_TYPE, {"dunning_type": ("in", (own_title, level.title)), "company": company}, "name"
+		)
 		if not found:
 			found = (
 				frappe.get_doc(
@@ -1284,6 +1401,7 @@ def load_german_presets(
 							_preset_values(level, kept.get(level.number), next_waits.get(level.number)),
 							chosen.get(level.title),
 						),
+						"dunning_type": own_title,
 					}
 				)
 				.insert()

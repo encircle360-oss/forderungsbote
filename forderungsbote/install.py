@@ -21,7 +21,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import flt, getdate
 
-from forderungsbote import dunning_levels, fields, ownership, reference_rates, sepa
+from forderungsbote import checks, dunning_levels, fields, ownership, reference_rates, sepa
 from forderungsbote.about import BLOCK
 from forderungsbote.presets import bundesbank, germany
 from forderungsbote.rates import Rate
@@ -41,7 +41,27 @@ def before_migrate():
 	ownership.take()
 
 
+REMOVE_RECORDS = "forderungsbote_remove_records"
+
+
+def records_at_risk() -> tuple[int, int]:
+	"""The SEPA mandates (unless another installed app still ships their DocType, which keeps the table) and the
+	Dunnings with interest periods that removing the app would delete with the tables of its module."""
+	from frappe.query_builder.functions import Count
+
+	mandates = 0 if ownership.shipping_module("SEPA Mandate") else frappe.db.count("SEPA Mandate")
+	period = frappe.qb.DocType("Dunning Interest Period")
+	dunnings = frappe.qb.from_(period).select(Count(period.parent).distinct()).run()[0][0]
+	return mandates, int(dunnings or 0)
+
+
 def before_uninstall():
+	"""Removing the app is refused while it would delete mandates or the interest periods of Dunnings, which are records
+	a company has to keep, unless the site configuration sets REMOVE_RECORDS. The hand-back to another app that still
+	ships the DocType stays as it is. Nothing here commits or changes a table, so that a dry run deletes nothing."""
+	mandates, dunnings = records_at_risk()
+	if (mandates or dunnings) and not frappe.conf.get(REMOVE_RECORDS):
+		frappe.throw(frappe._(sepa.UNINSTALL_REFUSED).format(mandates, dunnings, REMOVE_RECORDS))
 	ownership.hand_back()
 
 
@@ -51,12 +71,14 @@ def after_install():
 	reference_rates.ensure_presets()
 	take_over_print_settings()
 	dunning_levels.mark_individuals_as_consumers()
+	checks.print_takeover_gaps()
 
 
 def after_migrate():
 	ownership.take()
 	make_custom_fields()
 	reference_rates.ensure_presets()
+	checks.print_takeover_gaps()
 
 
 def make_custom_fields():
@@ -97,12 +119,27 @@ def take_over_print_settings():
 					"sepa_creditor_identifier",
 					sepa.normalized_creditor_identifier(identifier),
 				)
+	if "base_rate_auto_update" in columns and any(
+		frappe.qb.from_(table).select(table.base_rate_auto_update).run(pluck=True)
+	):
+		_keep_automatic_retrieval()
 	if "direct_debit_mode_of_payment" in columns:
 		modes = frappe.qb.from_(table).select(table.direct_debit_mode_of_payment).distinct().run(pluck=True)
 		for mode in modes:
 			if mode and frappe.db.exists("Mode of Payment", mode):
 				frappe.db.set_value("Mode of Payment", mode, "sepa_direct_debit", 1)
 	take_over_base_rates()
+
+
+def _keep_automatic_retrieval() -> None:
+	"""A site whose print app fetched the base rate automatically keeps fetching it: the series of the German base rate
+	gets its automatic retrieval switched on; it is never switched off here."""
+	if not frappe.db.exists(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE):
+		return
+	doc = frappe.get_doc(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE)
+	if not doc.automatic_retrieval:
+		doc.automatic_retrieval = 1
+		doc.save(ignore_permissions=True)
 
 
 def take_over_base_rates(series: str = germany.BASE_RATE_TITLE):

@@ -3,7 +3,7 @@ for the start of default it registers."""
 
 from unittest import TestCase
 
-from forderungsbote import claim
+from forderungsbote import claim, levels
 from forderungsbote.presets import bundesbank, germany
 
 
@@ -90,6 +90,59 @@ class GermanLevelsTest(TestCase):
 				self.assertEqual([text.language for text in level.texts], ["de", "en"])
 				self.assertTrue(all(germany.DEADLINE in text.body for text in level.texts))
 				self.assertEqual(level.interest_start, germany.REMINDER_OR_30_DAYS.name)
+
+	def test_every_letter_reads_as_a_finished_letter_with_its_title_salutation_and_closing(self):
+		titles = {
+			1: {"de": "Zahlungserinnerung", "en": "Payment Reminder"},
+			2: {"de": "Mahnung", "en": "Reminder"},
+			3: {"de": "2. Mahnung", "en": "Second Reminder"},
+		}
+		salutations = {
+			levels.BUSINESS: {
+				"de": "<p>Sehr geehrte Damen und Herren,</p>",
+				"en": "<p>Dear Sir or Madam,</p>",
+			},
+			levels.CONSUMER: {
+				"de": "<p>Guten Tag {{ customer_name | e }},</p>",
+				"en": "<p>Dear {{ customer_name | e }},</p>",
+			},
+		}
+		for level in germany.LEVELS:
+			for text in level.texts:
+				with self.subTest(level=level.title, language=text.language):
+					self.assertEqual(text.title, titles[level.number][text.language])
+					if level.customer_kind == levels.ALL:
+						self.assertTrue(text.body.startswith('<p>{% if customer_kind == "Consumer" %}'))
+						for kind in (levels.BUSINESS, levels.CONSUMER):
+							self.assertIn(salutations[kind][text.language][3:-5], text.body)
+					else:
+						self.assertTrue(text.body.startswith(salutations[level.customer_kind][text.language]))
+					self.assertNotIn("(", text.title)
+					second = text.body.split("</p>", 1)[1]
+					self.assertTrue(second.startswith("<p>") and second[3].isupper())
+					self.assertTrue(text.closing)
+
+	def test_every_value_a_letter_text_prints_is_escaped(self):
+		import re
+
+		for level in germany.LEVELS:
+			for text in level.texts:
+				for expression in re.findall(r"{{(.*?)}}", text.body + text.closing):
+					with self.subTest(level=level.title, language=text.language, expression=expression):
+						self.assertTrue(expression.strip().endswith("| e"), expression)
+
+	def test_the_english_letters_refer_to_the_previous_letter_by_its_printed_title(self):
+		english = {
+			level.number: text.body
+			for level in germany.LEVELS
+			for text in level.texts
+			if text.language == "en"
+		}
+		self.assertIn("Despite our payment reminder,", english[2])
+		self.assertIn("Despite our reminder,", english[3])
+		self.assertEqual(
+			(germany.FINAL_TITLES["de"], germany.FINAL_TITLES["en"]), ("Letzte Mahnung", "Final Reminder")
+		)
 
 	def test_a_consumer_level_stays_within_the_consumer_spread_of_the_base_rate(self):
 		self.assertEqual(germany.BASE_RATE.consumer_spread_limit, 5)

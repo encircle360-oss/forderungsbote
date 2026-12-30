@@ -29,11 +29,13 @@ class SeriesPreset:
 @dataclass(frozen=True, slots=True)
 class Text:
 	"""A letter text of a level in one language, as ERPNext's Dunning Letter Text holds it (a Jinja template over the
-	fields of the Dunning)."""
+	fields of the Dunning), with the title the letter prints in that language. The body starts with the salutation, so
+	that it reads as a finished letter and stays editable as data."""
 
 	language: str
 	body: str
 	closing: str
+	title: str = ""
 
 
 @dataclass(frozen=True, slots=True)
