@@ -5,7 +5,8 @@ the documents of forderungsbote/tests/e2e_data.py, whose names come in the file 
 
 The test modules import neither pytest nor Playwright, because bench run-tests imports every test_*.py of the app in
 the environment of the bench, which has neither. A test fails when its page saw a JavaScript error or a response with
-a status of 500 or more.
+a status of 500 or more; a failed test leaves its screenshot and the requests, answers of 400 or more and console
+messages of its page in the output directory.
 """
 
 import json
@@ -84,6 +85,13 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> pytes
 	return report
 
 
+def _body(response) -> str:
+	try:
+		return response.text()[:2000]
+	except Exception as error:
+		return f"(no body: {error})"
+
+
 @pytest.fixture
 def page(
 	browser: Browser, base_url: str, session: StorageState, output: Path, request: pytest.FixtureRequest
@@ -94,7 +102,18 @@ def page(
 	context.set_default_timeout(TIMEOUT_MS)
 	page = context.new_page()
 	problems: list[str] = []
+	notes: list[str] = []
 	page.on("pageerror", lambda error: problems.append(f"JavaScript error: {error}"))
+	page.on("console", lambda message: notes.append(f"console {message.type}: {message.text}"))
+	page.on("requestfinished", lambda request: notes.append(f"{request.method} {request.url}"))
+	page.on(
+		"response",
+		lambda response: (
+			notes.append(f"HTTP {response.status}: {response.url} {_body(response)}")
+			if response.status >= 400
+			else None
+		),
+	)
 	page.on(
 		"response",
 		lambda response: (
@@ -106,6 +125,7 @@ def page(
 		failed = getattr(request.node, "report_call", None)
 		if failed is not None and failed.failed:
 			page.screenshot(path=output / f"{request.node.name}.png", full_page=True)
+			(output / f"{request.node.name}.log").write_text("\n".join(notes), encoding="utf-8")
 		assert not problems, "the browser saw errors:\n" + "\n".join(problems)
 	finally:
 		context.close()
