@@ -93,6 +93,58 @@ class HandBackTest(data.SiteTestCase):
 		self.assertEqual(frappe.db.get_value("DocType", "SEPA Mandate", "module"), "Forderungsbote")
 
 
+class UninstallTest(data.SiteTestCase):
+	"""Removing the app drops the tables of its module; mandates and the interest periods of Dunnings are records a
+	company has to keep."""
+
+	def code(self):
+		with self.assertRaises(frappe.ValidationError) as raised:
+			install.before_uninstall()
+		return str(raised.exception)
+
+	def test_mandates_keep_the_app_from_being_removed_unless_the_site_configuration_allows_it(self):
+		data.mandate().insert()
+		self.assertIn(install.REMOVE_RECORDS, self.code())
+		with mock.patch.dict(frappe.conf, {install.REMOVE_RECORDS: 1}):
+			install.before_uninstall()
+
+	def test_while_another_app_ships_the_mandates_they_are_handed_back_and_removal_goes_ahead(self):
+		mandate = data.mandate().insert()
+		with (
+			mock.patch.object(ownership, "shipping_module", return_value=OTHER_MODULE),
+			mock.patch.object(ownership, "shipping_app_of_field", return_value=OTHER_MODULE),
+		):
+			install.before_uninstall()
+		self.assertEqual(frappe.db.get_value("DocType", "SEPA Mandate", "module"), OTHER_MODULE)
+		self.assertTrue(frappe.db.exists("SEPA Mandate", mandate.name))
+
+	def test_dunnings_with_interest_periods_keep_the_app_from_being_removed(self):
+		frappe.get_doc(
+			{
+				"doctype": "Dunning Interest Period",
+				"parent": "Muster-Mahnung-1",
+				"parenttype": "Dunning",
+				"parentfield": "interest_periods",
+				"amount": 1,
+			}
+		).db_insert()
+		self.assertIn(install.REMOVE_RECORDS, self.code())
+
+	def test_the_steps_of_a_removal_commit_nothing_and_change_no_table_so_that_a_dry_run_deletes_nothing(
+		self,
+	):
+		data.mandate().insert()
+		with (
+			mock.patch.dict(frappe.conf, {install.REMOVE_RECORDS: 1}),
+			mock.patch.object(frappe.db, "commit", side_effect=AssertionError("commit")),
+			mock.patch.object(frappe.db, "sql_ddl", side_effect=AssertionError("ddl")),
+		):
+			install.before_uninstall()
+			install.after_uninstall()
+		frappe.db.rollback()
+		frappe.clear_cache()
+
+
 class TwinTest(data.SiteTestCase):
 	def invoice_doc(self):
 		return frappe.get_doc(

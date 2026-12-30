@@ -408,7 +408,9 @@ class DispatchRuleTest(data.SiteTestCase):
 			names = dunning_levels.load_german_presets(
 				data.COMPANY, data.account("Zinserträge"), json.dumps({reminder: "Muster-Mahnmail"})
 			)
-		first = frappe.get_doc("Dunning Type", {"dunning_type": reminder, "company": data.COMPANY})
+		first = frappe.get_doc(
+			"Dunning Type", {"name": ("in", names), "dunning_level": 1, "company": data.COMPANY}
+		)
 		self.assertEqual(
 			{row.dispatch_rule for row in first.dunning_actions if row.action != levels.HAND_OVER},
 			{"Muster-Mahnmail"},
@@ -1311,6 +1313,65 @@ class PresetsTest(data.SiteTestCase):
 		self.assertIn(
 			(NO_INCOME_ACCOUNT, (name,)), [(finding.code, finding.values) for finding in checks.findings()]
 		)
+
+
+class SeveralCompaniesTest(data.SiteTestCase):
+	def test_each_company_of_the_site_loads_the_german_levels_with_names_of_its_own_and_the_same_printed_titles(
+		self,
+	):
+		other_income = data.make_account(
+			"Zinserträge", "Indirect Income", "Income", "Income Account", abbr=data.OTHER_ABBR
+		)
+		mine = dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		theirs = dunning_levels.load_german_presets(data.OTHER_COMPANY, other_income)
+		self.assertEqual((len(mine), len(theirs)), (len(germany.LEVELS), len(germany.LEVELS)))
+		self.assertFalse(set(mine) & set(theirs))
+		self.assertEqual(dunning_levels.load_german_presets(data.OTHER_COMPANY, other_income), theirs)
+
+		def titles(names):
+			return [
+				sorted(
+					(row.language, row.letter_title)
+					for row in frappe.get_doc("Dunning Type", name).dunning_letter_text
+				)
+				for name in names
+			]
+
+		self.assertEqual(titles(mine), titles(theirs))
+		self.assertEqual(titles(mine)[0], [("de", "Zahlungserinnerung"), ("en", "Payment Reminder")])
+		self.assertIn(data.OTHER_ABBR, frappe.db.get_value("Dunning Type", theirs[0], "dunning_type"))
+
+
+class LetterTitleTest(data.SiteTestCase):
+	def test_the_title_of_the_letter_text_in_the_language_of_the_dunning_is_stored_and_previewed(self):
+		name = level(
+			"Muster-Erinnerung",
+			1,
+			dunning_letter_text=[
+				{
+					"language": "de",
+					"is_default_language": 1,
+					"letter_title": "Zahlungserinnerung",
+					"body_text": "<p>Guten Tag,</p>",
+				},
+				{
+					"language": "en",
+					"letter_title": "Payment Reminder",
+					"body_text": "<p>Dear Sir or Madam,</p>",
+				},
+			],
+		)
+		invoice = overdue(language="de")
+		self.assertEqual(api.preview_dunning(invoice.name, [], name)["letter_title"], "Zahlungserinnerung")
+		german = by_hand(invoice.name, name)
+		self.assertEqual((german.letter_title, german.body_text), ("Zahlungserinnerung", "<p>Guten Tag,</p>"))
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		english = create_dunning(invoice.name)
+		dunning_levels._use_type(english, name)
+		english.language = "en"
+		english.insert()
+		self.assertEqual(english.letter_title, "Payment Reminder")
 
 
 class PrintLevelsTest(data.SiteTestCase):
