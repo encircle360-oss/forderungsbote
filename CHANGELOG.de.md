@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 6be2d5d0b1b75920508a1e313238d536aa96682844bbf27ff4ae49fb90cb35fc -->
+<!-- translated from CHANGELOG.md sha256 7a0950756ae678dd29b2c98f3d723e4c708dca71ccc23c43960eba4ffeddb183 -->
 <!-- translated from CHANGELOG.md sha256 c81513acc0b4b78bb6a1fa85698cb5283c204bf043228b17d8bc22cddfedfc5c -->
 # Änderungen
 
@@ -28,3 +28,4 @@ Alle nennenswerten Änderungen an Forderungsbote stehen in dieser Datei. Das For
 - Der Bericht „Fällige Mahnungen“ zeigt die Vorschau für 50 Fälle je Seite; ein Lauf von „Mahnungen erstellen und buchen“, den die Datenbank in einer Verklemmung beendet, nennt, was rückgängig gemacht wurde und nicht lief, statt mit einem irreführenden Fehler abzubrechen; das sperrende Lesen der vorhandenen Mahnungen eines Falls betrifft nur diese Rechnung (neuer Index auf die Rechnung der Zeilen der überfälligen Zahlungen).
 - Die deutschen Texte haben eine Leerzeile nach der Anrede und vor dem Gruß, auch wo ein aus der Druck-App übernommener Text auf die Anrede folgt; deutsche Texte gehen nach der Anrede klein weiter; die Schreiben nennen Zinsen und Kosten nur, soweit die Mahnung sie fordert.
 - Die App nennt ERPNext 16.64.1 als Mindestversion (die erste mit `Overdue Payment.interest_from` und `get_paid_dunning_amounts`), lehnt Installation und Migration auf einem älteren ERPNext ab, und ihre Tests laufen gegen diese Version wie gegen die aktuelle.
+- Das Schreiben einer Mahnung folgt einer Sprache (der Drucksprache des Kunden, sonst der der Rechnung, sonst dem Standardtext der Stufe); der Text eines Entwurfs wird auch nach einem Verzicht neu gerendert; Text und Titel der Stufen der Druck-App werden nur in die Schreiben der Sprache übernommen, in der sie geschrieben sind.

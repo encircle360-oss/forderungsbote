@@ -991,6 +991,24 @@ def _consumer_spread(series: str | None, spread: Decimal, consumer: bool) -> Dec
 	return min(spread, _decimal(limit)) if flt(limit) else spread
 
 
+def letter_language(doc) -> str | None:
+	"""The one language a new Dunning's letter is in, for title, body, closing and the title of the reference rate:
+	the customer's print language, as ERPNext copies it to an invoice made in the form; else the invoice's; and where
+	the Dunning Type has no letter text in it, the language of its default letter text."""
+	rows = frappe.get_all(
+		LETTER_TEXT,
+		filters={"parent": doc.dunning_type, "parenttype": DUNNING_TYPE},
+		fields=["language", "is_default_language"],
+		order_by="idx asc",
+	)
+	if not rows:
+		return doc.get("language")
+	wanted = frappe.db.get_value("Customer", doc.customer, "language") or doc.get("language")
+	if wanted in {row.language for row in rows}:
+		return wanted
+	return next((row.language for row in rows if row.is_default_language), rows[0].language)
+
+
 def letter_title_of(dunning_type: str | None, language: str | None) -> str | None:
 	"""The title the letter text of the Dunning Type prints in the language, chosen as ERPNext chooses the letter text:
 	the row of the language, or the default row where the Dunning names none."""
@@ -1009,6 +1027,8 @@ def charge(doc, method: str | None = None) -> None:
 	row, towards a consumer at no more than the consumer spread of the series; the fee is the flat sum as the level
 	says; unpaid charges of an earlier Dunning are carried forward where they are still owed on the same footing; the
 	deadline follows. A waiver on the Dunning sets interest and fee to nothing."""
+	if doc.is_new() and doc.get("dunning_type"):
+		doc.language = letter_language(doc)
 	doc.letter_title = letter_title_of(doc.get("dunning_type"), doc.get("language"))
 	level = level_of(doc.get("dunning_type"))
 	if not level:
@@ -1056,7 +1076,7 @@ def charge(doc, method: str | None = None) -> None:
 		doc.dunning_fee = 0
 		doc.rate_of_interest = 0
 		doc.validate_totals()
-		if render:
+		if render or claimed != (flt(doc.dunning_fee), flt(doc.total_interest)):
 			doc.get_dunning_letter_text()
 		return
 	documents = {name: frappe.get_doc(INVOICE, name) for name in invoices}
@@ -1411,6 +1431,30 @@ def _print_levels(company: str) -> dict[int, frappe._dict]:
 	return {int(row.level): row for row in rows if row.level}
 
 
+def written_language() -> str:
+	"""The language the print app's own level texts and titles were written in: the site's language, as the print app
+	printed them unchanged in every language."""
+	language = frappe.db.get_single_value("System Settings", "language") or "en"
+	return language.split("-")[0]
+
+
+def takeover_notes(company: str, preset_levels) -> list[str]:
+	"""What loading the levels carries over from the print app only into the language it was written in."""
+	kept = _print_levels(company)
+	written = written_language()
+	languages = sorted({text.language for level in preset_levels for text in level.texts} - {written})
+	notes = []
+	for number, row in sorted(kept.items()):
+		for part, value in (("text", row.get("text")), ("title", row.get("title"))):
+			if (value or "").strip() and languages:
+				notes.append(
+					_(levels.KEPT_IN_ONE_LANGUAGE).format(
+						number, _(part), value.strip(), written, ", ".join(languages)
+					)
+				)
+	return notes
+
+
 def _kept_text(text: str) -> str:
 	"""A level text of the print app as a paragraph of a letter text, with its deadline as the letter prints it. The
 	letter text is a template and its editor turns entities back into characters, so the text itself is kept in raw
@@ -1432,8 +1476,9 @@ def _raw(text: str) -> str:
 
 def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
 	"""The values of a Dunning Type for a preset level, with what the print app kept for its number: days to pay that
-	end before the next level is due, its own text in every language (after the salutation of each), as the print app
-	printed it in every language, and its own title in every language unless it kept a default title."""
+	end before the next level is due, and its own text (after the salutation) and its own title, unless it kept a
+	default title, in the language they were written in (written_language); the other languages keep the preset's
+	text and title, and the notes of the take-over say so."""
 	from forderungsbote.presets.germany import EMPTY_LINE, PRINT_APP_TITLES
 
 	payment_days = preset.payment_days
@@ -1454,7 +1499,10 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 		and (next_wait is None or int(kept.days_to_pay) < next_wait)
 	):
 		payment_days = int(kept.days_to_pay)
+	written = written_language()
 	for row in texts:
+		if row["language"] != written:
+			continue
 		if (kept.get("text") or "").strip():
 			row["body_text"] = (
 				row["body_text"].split("</p>", 1)[0] + "</p>" + EMPTY_LINE + _kept_text(kept.text)
@@ -1486,7 +1534,7 @@ def _final_levels(preset_levels, kept: dict) -> list:
 	its printed title is "Letzte Mahnung" / "Final Reminder" unless the print app kept one of its own."""
 	from dataclasses import replace
 
-	from forderungsbote.presets.germany import FINAL_TITLES, VERBRAUCHER
+	from forderungsbote.presets.germany import FINAL_TITLES, PRINT_APP_TITLES, VERBRAUCHER
 
 	last = max(level.number for level in preset_levels)
 	found = []
@@ -1499,7 +1547,13 @@ def _final_levels(preset_levels, kept: dict) -> list:
 					title=f"Mahnstufe {number}{suffix}",
 					number=number,
 					texts=tuple(
-						replace(text, title=FINAL_TITLES.get(text.language, text.title))
+						replace(
+							text,
+							title=(kept[number].get("title") or "").strip()
+							if text.language == written_language()
+							and (kept[number].get("title") or "").strip() not in ("", *PRINT_APP_TITLES)
+							else FINAL_TITLES.get(text.language, text.title),
+						)
 						for text in level.texts
 					),
 				)
@@ -1532,7 +1586,8 @@ def takeover_gaps() -> list[tuple[str, int, str]]:
 			found.append((row.parent, int(row.level), "level"))
 			continue
 		docs = [frappe.get_doc(DUNNING_TYPE, name) for name in names]
-		letters = [letter for doc in docs for letter in doc.dunning_letter_text]
+		written = written_language()
+		letters = [letter for doc in docs for letter in doc.dunning_letter_text if letter.language == written]
 		if row.days_to_pay and all(int(doc.payment_days or 0) != int(row.days_to_pay) for doc in docs):
 			found.append((row.parent, int(row.level), "days to pay"))
 		if (row.text or "").strip() and any(
@@ -1620,6 +1675,11 @@ def load_german_presets(
 				.name
 			)
 		names.append(found)
+	notes = takeover_notes(company, to_load)
+	if notes:
+		frappe.msgprint(
+			"<br>".join(frappe.utils.escape_html(note) for note in notes), title=_(levels.TAKEOVER_TITLE)
+		)
 	return names
 
 

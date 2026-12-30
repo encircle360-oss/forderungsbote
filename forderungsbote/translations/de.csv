@@ -268,3 +268,9 @@ Page,Seite
 "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned.","Ein anderer Auftrag hat gleichzeitig eine Mahnung zu {0} erstellt; die Datenbank hat deshalb diese Transaktion und alles darin Geschriebene rückgängig gemacht. Beginnen Sie neu, dann wird die Mahnung zurückgegeben, die der andere Auftrag erstellt hat."
 "The database ended the run (a deadlock, or another job dunning the same case at the same time), so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them.","Die Datenbank hat den Lauf beendet (eine Verklemmung oder ein anderer Auftrag, der gleichzeitig denselben Fall mahnt); deshalb wurde keine seiner Mahnungen behalten: {0} zuvor erstellte sind rückgängig gemacht, und {1} Fälle liefen nicht. Führen Sie den Bericht für sie erneut aus."
 Forderungsbote needs ERPNext {0} or later; this site has ERPNext {1}. Update ERPNext first.,Forderungsbote braucht ERPNext {0} oder neuer; diese Site hat ERPNext {1}. Aktualisieren Sie zuerst ERPNext.
+"Level {0}: the print app's own {1} ""{2}"" is taken over into the letters in {3}; the letters in {4} keep the preset's.",Stufe {0}: {1} „{2}“ der Druck-App ist in die Schreiben auf {3} übernommen; die Schreiben auf {4} behalten den der Vorlage.
+Taken over from the print app,Aus der Druck-App übernommen
+text,Text
+title,Titel
+days to pay,Zahlungsfrist
+level,Stufe

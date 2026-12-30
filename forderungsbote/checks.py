@@ -42,6 +42,20 @@ def _dispatch_findings(dunning_type: str) -> list[Finding]:
 	return found
 
 
+def translated_values() -> frozenset[str]:
+	"""The values a finding puts into its sentence that are words of the app, not names of records: shown translated."""
+	return frozenset((*levels.PARTS, *levels.SENDING, levels.HAND_OVER, "Standard", "Dunning Letter"))
+
+
+def finding_text(finding: Finding) -> str:
+	"""The sentence of a finding in the language of the session, with the app's own words among its values translated."""
+	words = translated_values()
+	values = [
+		frappe._(value) if isinstance(value, str) and value in words else value for value in finding.values
+	]
+	return frappe._(TEXTS_BY_CODE[finding.code]).format(*values)
+
+
 def print_takeover_gaps() -> None:
 	"""What is not carried over from the print app's settings, in the output of install and migrate."""
 	for gap in takeover_gaps():

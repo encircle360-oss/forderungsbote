@@ -93,6 +93,10 @@ UNKNOWN_RULE_NAME = "Row {0}: {1} is no dispatch rule an app of this site offers
 SENDING = ("Send by E-Mail", "Send by Post")
 WAIVER_REASON = "Give the reason why this Dunning claims no charges."
 BATCH_LOST = "The database ended the run (a deadlock, or another job dunning the same case at the same time), so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them."
+PARTS = ("level", "days to pay", "text", "title")
+"""The parts of a print-app level the take-over names, translated where a sentence shows them."""
+TAKEOVER_TITLE = "Taken over from the print app"
+KEPT_IN_ONE_LANGUAGE = "Level {0}: the print app's own {1} \"{2}\" is taken over into the letters in {3}; the letters in {4} keep the preset's."
 CONCURRENT = "Another job made a Dunning of {0} at the same time, so the database has undone this transaction and everything written in it. Start again, and the Dunning the other job made is returned."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
 UNKNOWN_RULE = "The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type."
@@ -148,6 +152,9 @@ TEXTS = (
 	NEEDS_INCOME_ACCOUNT,
 	DRAFT_EXISTS,
 	CONCURRENT,
+	KEPT_IN_ONE_LANGUAGE,
+	TAKEOVER_TITLE,
+	*PARTS,
 	BATCH_LOST,
 	UNKNOWN_RULE,
 	DATE_BEFORE,
