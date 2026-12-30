@@ -118,9 +118,19 @@ class GermanLevelsTest(TestCase):
 					else:
 						self.assertTrue(text.body.startswith(salutations[level.customer_kind][text.language]))
 					self.assertNotIn("(", text.title)
-					second = text.body.split("</p>", 1)[1]
-					self.assertTrue(second.startswith("<p>") and second[3].isupper())
-					self.assertTrue(text.closing)
+					self.assert_letter_structure(text.body, text.closing)
+
+	def assert_letter_structure(self, body: str, closing: str):
+		"""Salutation, an empty line as the letter-text editor writes it, the text; an empty line before the closing."""
+		import re
+
+		paragraphs = re.findall(r"<p>(.*?)</p>", body)
+		self.assertEqual("".join(f"<p>{paragraph}</p>" for paragraph in paragraphs), body)
+		self.assertEqual(paragraphs[1], "<br>", body)
+		self.assertTrue(paragraphs[2] and paragraphs[2][0].isupper(), body)
+		self.assertNotIn("<br>", paragraphs[2:], body)
+		self.assertEqual(re.findall(r"<p>(.*?)</p>", closing)[0], "<br>", closing)
+		self.assertTrue(closing.startswith(germany.EMPTY_LINE) and len(closing) > len(germany.EMPTY_LINE))
 
 	def test_every_value_a_letter_text_prints_is_escaped(self):
 		import re

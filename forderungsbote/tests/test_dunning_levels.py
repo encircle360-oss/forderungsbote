@@ -1747,6 +1747,10 @@ class TakeOverTest(IntegrationTestCase):
 			[("de", "Erste Erinnerung"), ("en", "Erste Erinnerung")],
 		)
 		self.assertTrue(all("Bitte zahlen Sie bis" in row.body_text for row in first.dunning_letter_text))
+		for row in first.dunning_letter_text:
+			rest = row.body_text.split("</p>", 1)[1]
+			self.assertTrue(rest.startswith(germany.EMPTY_LINE + "<p>"), row.body_text)
+			self.assertTrue(row.closing_text.startswith(germany.EMPTY_LINE), row.closing_text)
 		invoice = overdue(due=-40)
 		reminder = by_hand(invoice.name, first.name)
 		self.assertIn("{{ frappe.session.user }} {% if 1 %}", frappe.utils.strip_html(reminder.body_text))
