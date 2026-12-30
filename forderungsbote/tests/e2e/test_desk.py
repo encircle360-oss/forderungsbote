@@ -1,0 +1,50 @@
+"""What a person sees on the desk in German: the refusal to submit a draft whose hand-edited text no longer follows its
+claim, the note on such a draft, the real letter in a new Dunning before its first save, and a draft in the report Due
+Reminders."""
+
+from urllib.parse import quote
+
+
+def open_form(page, doctype: str, name: str) -> None:
+	page.goto(f"/desk/{doctype}/{quote(name)}", wait_until="domcontentloaded")
+	page.wait_for_function("(name) => window.cur_frm && cur_frm.doc && cur_frm.doc.name === name", arg=name)
+
+
+def test_a_refused_submit_shows_why(page, documents):
+	open_form(page, "dunning", documents["marked"])
+	page.evaluate("() => { cur_frm.savesubmit(); }")
+	page.locator(".modal.show").get_by_role("button", name="Ja").click()
+	page.locator(".modal.show").get_by_text("von Hand bearbeitet").first.wait_for()
+	assert page.evaluate("() => cur_frm.doc.docstatus") == 0
+
+
+def test_a_marked_draft_says_so_with_the_three_ways(page, documents):
+	open_form(page, "dunning", documents["marked"])
+	note = page.get_by_text("Brieftext nicht erneuert").first
+	note.wait_for()
+	assert page.get_by_role("button", name="Brief neu erzeugen").is_visible()
+	assert page.get_by_role("button", name="Brieftext geprüft").is_visible()
+
+
+def test_a_new_dunning_from_the_invoice_offers_the_real_letter(page, documents):
+	open_form(page, "sales-invoice", documents["open_invoice"])
+	page.evaluate(
+		"(source) => { frappe.model.open_mapped_doc({method: "
+		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
+		documents["open_invoice"],
+	)
+	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
+	page.wait_for_function(
+		"() => cur_frm.doc.payment_deadline && (cur_frm.doc.body_text || '').includes("
+		"frappe.datetime.str_to_user(cur_frm.doc.payment_deadline))"
+	)
+
+
+def test_the_report_shows_a_draft_of_a_case(page, documents):
+	page.goto(
+		f"/desk/query-report/Due Reminders?company={quote(documents['company'])}",
+		wait_until="domcontentloaded",
+	)
+	page.get_by_text(documents["draft"]).first.wait_for()
+	page.get_by_text("Entwurf vorhanden").first.wait_for()
