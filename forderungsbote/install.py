@@ -21,7 +21,16 @@ from decimal import Decimal
 import frappe
 from frappe.utils import flt, getdate
 
-from forderungsbote import checks, direct_debit, dunning_levels, fields, ownership, reference_rates, sepa
+from forderungsbote import (
+	checks,
+	direct_debit,
+	dunning_levels,
+	fields,
+	ownership,
+	reference_rates,
+	requirements,
+	sepa,
+)
 from forderungsbote.about import BLOCK
 from forderungsbote.presets import bundesbank, germany
 from forderungsbote.rates import Rate
@@ -33,11 +42,22 @@ PRINT_SETTINGS = "Business Document Settings"
 PRINT_BASE_RATES = "Business Document Base Rate"
 
 
+def require_erpnext() -> None:
+	"""Install and migrate are refused on an ERPNext older than the app needs, with one sentence naming the minimum,
+	instead of failing when a Dunning is computed."""
+	import erpnext
+
+	if requirements.too_old(erpnext.__version__):
+		frappe.throw(frappe._(requirements.TOO_OLD).format(requirements.MINIMUM_ERPNEXT, erpnext.__version__))
+
+
 def before_install():
+	require_erpnext()
 	ownership.take()
 
 
 def before_migrate():
+	require_erpnext()
 	ownership.take()
 
 

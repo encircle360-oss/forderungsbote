@@ -76,9 +76,14 @@ jobs:
           semgrep scan --error --config .semgrep/frappe/rules --config .semgrep/registry/python/lang/correctness forderungsbote
 
   frappe:
-    name: Frappe site (ERPNext v16)
+    name: Frappe site (ERPNext ${{ matrix.erpnext }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # The current release line and the oldest ERPNext the app declares (pyproject.toml), which the tests prove.
+    strategy:
+      fail-fast: false
+      matrix:
+        erpnext: [version-16, v16.64.1]
 
     services:
       redis-cache:
@@ -131,8 +136,9 @@ jobs:
           CI: 'Yes'
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
+          ERPNEXT_REF: ${{ matrix.erpnext }}
         run: |
-          bench get-app erpnext --branch version-16
+          bench get-app erpnext --branch "$ERPNEXT_REF"
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
           test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
           bench get-app forderungsbote "$GITHUB_WORKSPACE"

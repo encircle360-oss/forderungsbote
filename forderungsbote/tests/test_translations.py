@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from forderungsbote import about, fields, findings, levels, rates, sepa
+from forderungsbote import about, fields, findings, levels, rates, requirements, sepa
 from forderungsbote.presets import bundesbank, germany
 
 APP = Path(__file__).resolve().parents[1]
@@ -24,6 +24,7 @@ REPORT_TEXT = re.compile(r'_\(\s*"((?:[^"\\]|\\.)*)"')
 # The tuples of English texts the modules of the server translate with frappe._.
 TEXT_SOURCES: tuple[tuple[str, ...], ...] = (
 	about.TEXTS,
+	requirements.TEXTS,
 	sepa.TEXTS,
 	findings.TEXTS,
 	rates.TEXTS,

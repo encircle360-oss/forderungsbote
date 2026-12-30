@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 3e3445b3e7abcbccceaa938a421ada142a27dba92fe3b54d963119090791f326 -->
+<!-- translated from README.md sha256 d347e176f9ece66cb19861295f669c8655180bd80ec9731de0e022a5984dbff6 -->
 <div align="center">
 
 <img src="forderungsbote/public/images/forderungsbote-logo.svg" alt="Das Zeichen von Forderungsbote: eine Rechnung mit einer Uhr daneben" width="80">
@@ -39,7 +39,7 @@ Forderungsbote führt, was mit einer Ausgangsrechnung geschieht, wenn sie gestel
 
 ## Voraussetzungen
 
-- Frappe und ERPNext ab Version 16. Unterstützt wird nur die jeweils aktuelle Hauptversion.
+- Frappe 16 und ERPNext 16.64.1 oder neuer (die erste Version mit den Feldern und Funktionen, die die Kosten einer Mahnung lesen); Installation und Migration lehnen ein älteres ERPNext ab. Unterstützt wird nur die jeweils aktuelle Hauptversion.
 - Python 3.14.
 
 ## Installation
