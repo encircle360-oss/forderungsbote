@@ -103,16 +103,10 @@ class ConcurrencyTest(IntegrationTestCase):
 		results = in_two_workers(batch)
 		self.assertFalse([result for result in results if isinstance(result, Exception)], results)
 		self.assertEqual(frappe.db.count("Overdue Payment", {"sales_invoice": self.invoice.name}), 1)
-		# Error 1020 ends the statement, not the transaction: the savepoint is still there, so a refused case is
-		# reported as failed and nothing of the batch is lost.
+		# MariaDB's error 1020 ends the transaction, as a deadlock does: the batch that meets it ends, names the case not
+		# run and keeps nothing it made before.
 		self.assertEqual([result["lost"] for result in results], [[], []], results)
-		self.assertTrue(
-			all(
-				result["created"] or [row[1] for row in result["failed"]] == [levels.CONCURRENT_CODE]
-				for result in results
-			),
-			results,
-		)
+		self.assertTrue(all(result["created"] or result["not_run"] for result in results), results)
 
 	def test_two_jobs_that_make_the_dunning_of_one_case_at_once_get_the_same_dunning(self):
 		def job() -> str:

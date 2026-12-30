@@ -490,19 +490,20 @@ class SeriesTitleTest(data.SiteTestCase):
 		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "de"), germany.BASE_RATE_TITLES["de"])
 		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "en"), germany.BASE_RATE_TITLES["en"])
 		self.assertEqual(api.reference_rate_title(api.GERMAN_BASE_RATE, "fr"), germany.BASE_RATE_TITLES["de"])
-		name = level("Muster-Mahnung", 1, spread=9, kind=levels.BUSINESS, rate_series=api.GERMAN_BASE_RATE)
-		day = date(2026, 3, 2)
-		english = data.invoice(1000, due=date(2026, 1, 15), language="en", submit=True)
-		preview = api.preview_dunning(english.name, [], name, posting_date=day)
-		self.assertEqual(
-			{row["series_title"] for row in preview["periods"]}, {germany.BASE_RATE_TITLES["en"]}
+
+	def test_the_interest_periods_carry_the_title_of_the_series_in_the_language_of_the_dunning(self):
+		"""On a series of the test, which knows its rate for every day the test needs, whatever today is."""
+		doc = frappe.get_doc("Reference Interest Rate", series())
+		doc.extend(
+			"printed_titles",
+			[{"language": "de", "title": "Muster-Zins"}, {"language": "en", "title": "sample rate"}],
 		)
-		german = by_hand(
-			data.invoice(1000, due=date(2026, 1, 15), language="de", submit=True).name, name, day
-		)
-		self.assertEqual(
-			{row.series_title for row in german.interest_periods}, {germany.BASE_RATE_TITLES["de"]}
-		)
+		doc.save()
+		name = level("Muster-Mahnung", 1, spread=9, kind=levels.BUSINESS)
+		preview = api.preview_dunning(overdue(due=-60, language="en").name, [], name)
+		self.assertEqual({row["series_title"] for row in preview["periods"]}, {"sample rate"})
+		german = by_hand(overdue(due=-60, language="de").name, name)
+		self.assertEqual({row.series_title for row in german.interest_periods}, {"Muster-Zins"})
 
 	def test_a_series_without_titles_prints_its_name(self):
 		series()
