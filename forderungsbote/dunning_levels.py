@@ -1181,14 +1181,33 @@ def _keep_first_edit(doc, expected: str) -> None:
 	doc.letter_outdated = 1 if doc.letter_fingerprint != expected else 0
 
 
+def note_letter_edited(doc, method: str | None = None) -> None:
+	"""Tells the form of a draft whether its letter text was edited by hand since it was rendered, or is marked as not
+	renewed, so that the form asks before a new letter replaces it; a text without a fingerprint counts as edited."""
+	if doc.docstatus != 0 or doc.is_new():
+		return
+	fingerprint = doc.get("letter_fingerprint")
+	doc.set_onload(
+		"letter_edited",
+		bool(doc.get("letter_outdated") or not fingerprint or fingerprint != _fingerprint(doc)),
+	)
+
+
 @frappe.whitelist(methods=["POST"])
 def render_unsaved_letter(doc: str | dict) -> dict:
-	"""The letter of an unsaved Dunning of a level as the server computes it, for the form: body, closing, printed
-	title, deadline, language and the fingerprint of the words, so that a person edits the real text with its deadline
-	and figures, whatever the form's text is now (the form asks before it replaces an edit). Writes nothing; empty for a
-	type without a level, and the refusal's sentence where the case is refused."""
+	"""The letter of an unsaved Dunning of a level, or of a draft in the state its form shows, as the server computes
+	it, for the form: body, closing, printed title, deadline, language and the fingerprint of the words, so that a
+	person edits the real text with its deadline and figures, whatever the form's text is now (the form asks before it
+	replaces an edit). Writes nothing; empty for a type without a level, and the refusal's sentence where the case is
+	refused."""
 	values = json.loads(doc) if isinstance(doc, str) else dict(doc)
-	frappe.has_permission(DUNNING, "create", throw=True)
+	saved = values.get("name") and frappe.db.exists(DUNNING, values["name"])
+	if saved:
+		frappe.has_permission(DUNNING, "write", values["name"], throw=True)
+		if frappe.db.get_value(DUNNING, values["name"], "docstatus") != 0:
+			frappe.throw(_(levels.NOT_A_DRAFT).format(values["name"]))
+	else:
+		frappe.has_permission(DUNNING, "create", throw=True)
 	dunning = frappe.get_doc(values)
 	if not level_of(dunning.get("dunning_type")) or not dunning.get("customer"):
 		return {}
