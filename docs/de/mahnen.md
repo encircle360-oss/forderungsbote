@@ -1,4 +1,4 @@
-<!-- translated from docs/en/dunning.md sha256 34b7d38f83083c3b7586e50ec712cbbbf29fde27b4ee79972991ce1ef4dc272c -->
+<!-- translated from docs/en/dunning.md sha256 db1ba75a44ca4dacd29929cedda4887d7fc17cfaae36dc3cbe1125b2b492e555 -->
 # Mahnen nach Stufen
 
 [English](../en/dunning.md)
@@ -40,7 +40,9 @@ Diese App nimmt an, dass der Verzug durch eine Mahnung am Tag nach dem Ablauf de
 
 ## Mahnen von Hand
 
-Der Bericht **Fällige Mahnungen** nennt die Fälle eines Unternehmens, die an einem Tag fällig sind, mit der erreichten Stufe, der fälligen Stufe, seit wann sie fällig ist, den Zinsen, der Pauschale und der Summe, die die Mahnung fordern würde, ihrer Frist und den Hinweisen zu ihren Kosten (etwa einer früheren Mahnung, deren Kosten nicht übernommen werden), dazu die zurückgehaltenen Fälle mit ihrem Grund; er zeigt nur Rechnungen, die der Benutzer lesen darf. Die Fälle werden in einem gebündelten Durchlauf gelesen; da die Vorschau jedes Falls ihre Mahnung baut, zeigt der Bericht 50 Fälle je Seite (Filter „Seite“). Ausgewählte fällige Zeilen werden mit **Mahnungen erstellen und buchen** zu gebuchten Mahnungen, datiert wie der Bericht zeigt (ein Datum in der Zukunft wird abgelehnt); ein Fall, der sich seither geändert hat oder abgelehnt wird, wird genannt und lässt die anderen unberührt; beendet die Datenbank den Lauf (eine Verklemmung oder ein anderer Auftrag, der gleichzeitig denselben Fall mahnt), was den ganzen Lauf rückgängig macht, nennt der Bericht die rückgängig gemachten Mahnungen und die Fälle, die nicht liefen, zum erneuten Ausführen. Ein zweites Erstellen für denselben Fall gibt die zuerst erstellte Mahnung zurück; ein Entwurf davon wird erneut geprüft und gebucht, und ein Entwurf desselben Falls mit anderem Datum wird genannt und abgelehnt.
+Der Bericht **Fällige Mahnungen** nennt die Fälle eines Unternehmens, die an einem Tag fällig sind, mit der erreichten Stufe, der fälligen Stufe, seit wann sie fällig ist, den Zinsen, der Pauschale und der Summe, die die Mahnung fordern würde, ihrer Frist und den Hinweisen zu ihren Kosten (etwa einer früheren Mahnung, deren Kosten nicht übernommen werden), dazu die zurückgehaltenen Fälle mit ihrem Grund; er zeigt nur Rechnungen, die der Benutzer lesen darf. Die Fälle werden in einem gebündelten Durchlauf gelesen; da die Vorschau jedes Falls ihre Mahnung baut (ein Test begrenzt sie auf 150 Abfragen je Fall), zeigt der Bericht 20 Fälle je Seite und sagt, welche Seite von wie vielen (Filter „Seite“). Bevor er etwas erstellt, fragt er nach und nennt, wie viele Mahnungen für wie viele Kunden und die geforderte Summe; das Ergebnis verlinkt die erstellten Mahnungen. Ausgewählte fällige Zeilen werden mit **Mahnungen erstellen und buchen** zu gebuchten Mahnungen, datiert wie der Bericht zeigt (ein Datum in der Zukunft wird abgelehnt); ein Fall, der sich seither geändert hat oder abgelehnt wird, wird genannt und lässt die anderen unberührt; beendet die Datenbank den Lauf (eine Verklemmung oder ein anderer Auftrag, der gleichzeitig denselben Fall mahnt), was den ganzen Lauf rückgängig macht, nennt der Bericht die rückgängig gemachten Mahnungen und die Fälle, die nicht liefen, zum erneuten Ausführen. Ein zweites Erstellen für denselben Fall gibt die zuerst erstellte Mahnung zurück; ein Entwurf davon wird erneut geprüft und gebucht, und ein Entwurf desselben Falls mit anderem Datum wird genannt und abgelehnt.
+
+Das Formular einer Mahnart zeigt ihre Texte als Vorschau mit Beispielwerten; bei einer Stufe blendet es den eigenen Zinssatz von ERPNext aus, da die Zinsen einer Stufe ihr Referenzzinssatz zuzüglich des Aufschlags sind. Eine Mahnung zeigt die Mahnung, die sie abgelöst hat, und die, die sie ablöst.
 
 ## Die Sprache eines Schreibens
 
@@ -52,7 +54,7 @@ Forderungsbote bringt kein Druckformat mit; das Drucken gehört der Druck-App. E
 
 ## Deutsche Vorlagen
 
-**Deutsche Mahnstufen laden** in der Liste der Mahnarten erstellt die Stufen der deutschen Vorlage für ein Unternehmen, als Vorgaben zum Prüfen und Ändern, nicht als Codepfade. Es braucht das Ertragskonto, auf das die Kosten gebucht werden.
+**Deutsche Mahnstufen laden** in der Liste der Mahnarten bietet an, die Zahlungserinnerung zur Standard-Mahnart des Unternehmens zu machen (eine aus einer Rechnung erstellte Mahnung beginnt mit der Standard-Mahnart, und die Einrichtungsprüfung nennt eine Standard-Mahnart ohne Stufe), bietet die Ertragskonten des Unternehmens an, nennt, was es geladen hat, und erstellt die Stufen der deutschen Vorlage für ein Unternehmen, als Vorgaben zum Prüfen und Ändern, nicht als Codepfade. Es braucht das Ertragskonto, auf das die Kosten gebucht werden.
 
 | Stufe | Titel | Kunden | Fällig | Frist | Gebühr | Zinsen | Aktion |
 |---|---|---|---|---|---|---|---|

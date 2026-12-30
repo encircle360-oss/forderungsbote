@@ -56,7 +56,10 @@ class DunningRefused(frappe.ValidationError):
 
 
 def refuse(code: str, text: str, *values) -> None:
-	message = _(text).format(*values)
+	"""Raises DunningRefused with the code and the text, dates formatted for the user."""
+	message = _(text).format(
+		*(frappe.utils.formatdate(value) if isinstance(value, date) else value for value in values)
+	)
 	error = DunningRefused(message)
 	error.code = code
 	raise error
@@ -673,6 +676,32 @@ def make_dunning(
 	return dunning.name
 
 
+def _preview_values(dunning, existing, dunning_type: str) -> dict:
+	"""What a validated Dunning claims, as preview_dunning returns it."""
+	return {
+		"existing": existing.name if existing else None,
+		"currency": dunning.currency,
+		"flat_sum": _decimal(dunning.dunning_fee),
+		"total_interest": _decimal(dunning.total_interest),
+		"dunning_amount": _decimal(dunning.dunning_amount),
+		"grand_total": _decimal(dunning.grand_total),
+		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
+		"interest_problem": dunning.interest_problem or None,
+		"charges_note": dunning.charges_note or None,
+		"letter_title": dunning.letter_title or None,
+		"actions": actions_of(dunning_type),
+		"periods": [_period(row) for row in dunning.interest_periods],
+	}
+
+
+def preview_case(sales_invoice: str, rows: list[str], dunning_type: str, day: date) -> dict:
+	"""What the Dunning of a case the scan found due would claim, without checking the case again: for the report,
+	whose scan has just read it."""
+	dunning = _build(sales_invoice, [row for row in rows if row], dunning_type, day)
+	dunning.run_method("validate")
+	return _preview_values(dunning, None, dunning_type)
+
+
 def preview_dunning(
 	sales_invoice: str,
 	payment_schedules: list[str],
@@ -696,20 +725,7 @@ def preview_dunning(
 	else:
 		dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
 		dunning.run_method("validate")
-	return {
-		"existing": existing.name if existing else None,
-		"currency": dunning.currency,
-		"flat_sum": _decimal(dunning.dunning_fee),
-		"total_interest": _decimal(dunning.total_interest),
-		"dunning_amount": _decimal(dunning.dunning_amount),
-		"grand_total": _decimal(dunning.grand_total),
-		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
-		"interest_problem": dunning.interest_problem or None,
-		"charges_note": dunning.charges_note or None,
-		"letter_title": dunning.letter_title or None,
-		"actions": actions_of(dunning_type),
-		"periods": [_period(row) for row in dunning.interest_periods],
-	}
+	return _preview_values(dunning, existing, dunning_type)
 
 
 PERIOD_TEXTS = ("sales_invoice", "payment_schedule", "series_title", "carried_from")
@@ -1431,6 +1447,61 @@ def _print_levels(company: str) -> dict[int, frappe._dict]:
 	return {int(row.level): row for row in rows if row.level}
 
 
+def defaults_without_level(company: str | None = None) -> list[frappe._dict]:
+	"""The default Dunning Types without a level of the companies that have levels: a Dunning made from an invoice
+	starts with the default type, so it would start without a level."""
+	filters = {"is_default": 1, "dunning_level": ("in", (0, None))}
+	if company:
+		filters["company"] = company
+	return [
+		row
+		for row in frappe.get_all(
+			DUNNING_TYPE, filters=filters, fields=["name", "company"], order_by="company, name"
+		)
+		if frappe.db.exists(DUNNING_TYPE, {"company": row.company, "dunning_level": (">", 0)})
+	]
+
+
+def _take_default(company: str, names: list[str]) -> None:
+	"""The first level of the names becomes the default Dunning Type of the company, in place of a type without a
+	level, as a person chose in the dialog that loads the levels."""
+	first = frappe.db.get_value(DUNNING_TYPE, {"name": ("in", names), "dunning_level": 1}, "name")
+	if not first:
+		return
+	for row in defaults_without_level(company):
+		frappe.db.set_value(DUNNING_TYPE, row.name, "is_default", 0)
+	frappe.db.set_value(DUNNING_TYPE, first, "is_default", 1)
+
+
+EXAMPLE = {
+	"customer_name": "Muster Kunde AG",
+	"customer_kind": levels.BUSINESS,
+	"dunning_fee": 40,
+	"total_interest": 9.04,
+}
+
+
+@frappe.whitelist()
+def preview_letter_texts(dunning_type: str) -> list[dict]:
+	"""The letter texts of the Dunning Type rendered with example values, per language: title, body and closing, so that
+	a person reads the letter instead of its template."""
+	from erpnext.accounts.doctype.dunning_letter_text.dunning_letter_text import render_letter_text
+
+	frappe.has_permission(DUNNING_TYPE, "read", dunning_type, throw=True)
+	context = {**EXAMPLE, "posting_date": getdate(), "payment_deadline": getdate()}
+	return [
+		{
+			"language": row.language,
+			"title": row.get("letter_title") or "",
+			"body": render_letter_text(row.body_text, context, dunning_type) if row.body_text else "",
+			"closing": render_letter_text(row.closing_text, context, dunning_type)
+			if row.closing_text
+			else "",
+		}
+		for row in frappe.get_doc(DUNNING_TYPE, dunning_type).dunning_letter_text
+	]
+
+
 def written_language() -> str:
 	"""The language the print app's own level texts and titles were written in: the site's language, as the print app
 	printed them unchanged in every language."""
@@ -1625,7 +1696,10 @@ def german_level_titles(company: str | None = None) -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 def load_german_presets(
-	company: str, income_account: str | None = None, dispatch_rules: str | dict | None = None
+	company: str,
+	income_account: str | None = None,
+	dispatch_rules: str | dict | None = None,
+	take_default: bool | int | str = False,
 ) -> list[str]:
 	"""The levels of the German preset as Dunning Types of the company; a level the company already has by its title
 	stays as it is. ERPNext keeps the field Dunning Type unique across all companies, so each company's level carries
@@ -1675,6 +1749,8 @@ def load_german_presets(
 				.name
 			)
 		names.append(found)
+	if frappe.utils.cint(take_default):
+		_take_default(company, names)
 	notes = takeover_notes(company, to_load)
 	if notes:
 		frappe.msgprint(
@@ -1733,7 +1809,7 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 		"failed": failed,
 		"lost": [],
 		"not_run": [],
-		"message": _(levels.CREATED).format(len(created)),
+		"message": _(levels.CREATED_ONE) if len(created) == 1 else _(levels.CREATED).format(len(created)),
 	}
 
 

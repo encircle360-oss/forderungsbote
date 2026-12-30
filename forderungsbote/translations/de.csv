@@ -162,7 +162,6 @@ Dunnings,Mahnungen
 Business,Geschäftskunde
 Load German Levels,Deutsche Mahnstufen laden
 Income Account,Ertragskonto
-"A Dunning cannot be dated {0}, after today.","Eine Mahnung kann nicht auf den {0} datiert werden, nach heute."
 "An earlier Dunning of the same rows whose unpaid charges this Dunning carries forward, so that it never claims less than that one.","Eine frühere Mahnung derselben Zeilen, deren offene Kosten diese Mahnung fortführt, damit sie nie weniger fordert als jene."
 Carried From,Fortgeführt aus
 Choose the income account the charges of the German levels are booked to.,"Wählen Sie das Ertragskonto, auf das die Kosten der deutschen Stufen gebucht werden."
@@ -274,3 +273,18 @@ text,Text
 title,Titel
 days to pay,Zahlungsfrist
 level,Stufe
+1 Dunning created and submitted.,1 Mahnung erstellt und gebucht.
+"A Dunning cannot be dated {0}, as that day is after today.","Eine Mahnung kann nicht auf den {0} datiert werden, da dieser Tag nach heute liegt."
+A Dunning made from an invoice starts with the default type; a default type without a level loses its default.,Eine aus einer Rechnung erstellte Mahnung beginnt mit der Standard-Mahnart; eine Standard-Mahnart ohne Stufe verliert ihre Voreinstellung.
+"Create and submit 1 Dunning for 1 customer, claiming {0} in total?","1 Mahnung für 1 Kunden erstellen und buchen, mit insgesamt {0}?"
+"Create and submit {0} Dunnings for {1} customers, claiming {2} in total?","{0} Mahnungen für {1} Kunden erstellen und buchen, mit insgesamt {2}?"
+Currency of the Dunning,Währung der Mahnung
+Forderungsbote: {0} settings of the print app are not carried over into the dunning levels; the report Receivables Setup Check lists them.,Forderungsbote: {0} Einstellungen der Druck-App sind nicht in die Mahnstufen übernommen; der Bericht „Einrichtungsprüfung“ listet sie.
+Letter Texts with Example Values,Texte mit Beispielwerten
+Load,Laden
+Loaded for {0}: {1},Geladen für {0}: {1}
+Make the payment reminder the default Dunning Type of the company,Die Zahlungserinnerung zur Standard-Mahnart des Unternehmens machen
+Page {0} of {1} ({2} cases),Seite {0} von {1} ({2} Fälle)
+Preview Letter Texts,Texte als Vorschau
+Supersedes {0},Löst ab: {0}
+"The default Dunning Type of {0} is {1}, which has no level, so a Dunning made from an invoice starts without one. Load German Levels offers to make the payment reminder the default; or untick Default on {1}.","Die Standard-Mahnart von {0} ist {1}, die keine Stufe hat; eine aus einer Rechnung erstellte Mahnung beginnt deshalb ohne Stufe. „Deutsche Mahnstufen laden“ bietet an, die Zahlungserinnerung zur Standard-Mahnart zu machen; oder entfernen Sie bei {1} den Haken „Standard“."

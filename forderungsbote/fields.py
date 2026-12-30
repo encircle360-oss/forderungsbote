@@ -222,7 +222,8 @@ DUNNING = {
 		},
 		{
 			"fieldname": "customer_kind",
-			"fieldtype": "Data",
+			"fieldtype": "Select",
+			"options": "\nBusiness\nConsumer",
 			"label": "Customer Kind at the Date",
 			"insert_after": "applied_flat_sum_basis",
 			"read_only": 1,

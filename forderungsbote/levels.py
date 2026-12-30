@@ -81,7 +81,7 @@ NOT_DUE = "{0} is not the level due for the rows of {1} on {2}."
 ROWS_DIFFER = "The rows {0} of {1} are not one case due on {2}."
 OUTSTANDING_CHANGED = "What is outstanding on the rows of {0} is {1} now, not {2}."
 LEVEL_CHANGED = "The rows of {0} have reached level {1} now, not {2}."
-FUTURE = "A Dunning cannot be dated {0}, after today."
+FUTURE = "A Dunning cannot be dated {0}, as that day is after today."
 RATE_UNKNOWN = "Row {0}: {1} does not know the reference rate of every day from {2} to {3}."
 NOT_SUBMITTABLE = "The Dunning cannot be submitted while its interest cannot be computed: {0}"
 WAIT_TOO_SHORT = "Level {0} must wait at least {1} days, one day more than level {2} gives to pay, so that it is due only after that deadline."
@@ -129,6 +129,9 @@ NO_CONSUMER_LIMIT = "Enter the highest spread towards consumers on {0}, since a 
 CREATE_AND_SUBMIT = "Create and Submit Dunnings"
 NOTHING_SELECTED = "Select the cases to dun first."
 CREATED = "{0} Dunnings created and submitted."
+GAPS_SUMMARY = "Forderungsbote: {0} settings of the print app are not carried over into the dunning levels; the report Receivables Setup Check lists them."
+PAGE_OF = "Page {0} of {1} ({2} cases)"
+CREATED_ONE = "1 Dunning created and submitted."
 NEEDS_INCOME_ACCOUNT = "Choose the income account the charges of the German levels are booked to."
 TEXTS = (
 	NO_LEVEL,
@@ -149,6 +152,9 @@ TEXTS = (
 	CREATE_AND_SUBMIT,
 	NOTHING_SELECTED,
 	CREATED,
+	CREATED_ONE,
+	PAGE_OF,
+	GAPS_SUMMARY,
 	NEEDS_INCOME_ACCOUNT,
 	DRAFT_EXISTS,
 	CONCURRENT,

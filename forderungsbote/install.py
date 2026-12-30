@@ -88,6 +88,7 @@ def before_uninstall():
 def after_install():
 	ownership.take()
 	make_custom_fields()
+	make_properties()
 	reference_rates.ensure_presets()
 	take_over_print_settings()
 	direct_debit.mark_all_collected()
@@ -99,10 +100,41 @@ def after_install():
 def after_migrate():
 	ownership.take()
 	make_custom_fields()
+	make_properties()
 	reference_rates.ensure_presets()
 	direct_debit.mark_all_collected()
 	dunning_levels.ensure_invoice_index()
 	checks.print_takeover_gaps()
+
+
+PROPERTIES = (
+	("Dunning Type", "rate_of_interest", "depends_on", "eval:!doc.dunning_level", "Data"),
+	("Dunning Type", "rate_of_interest", "in_list_view", "0", "Check"),
+	("Dunning", "superseded_by", "hidden", "0", "Check"),
+)
+"""How the forms of ERPNext show what a level uses: a level's interest is the reference rate plus its spread, so
+ERPNext's own rate of the Dunning Type is shown only for a type without a level; the successor of a Dunning is
+shown."""
+
+
+def make_properties():
+	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+	for doctype, fieldname, prop, value, kind in PROPERTIES:
+		make_property_setter(
+			doctype,
+			fieldname,
+			prop,
+			value,
+			kind,
+			validate_fields_for_doctype=False,
+			is_system_generated=False,
+		)
+
+
+def remove_properties():
+	for doctype, fieldname, prop, _value, _kind in PROPERTIES:
+		frappe.db.delete("Property Setter", {"doc_type": doctype, "field_name": fieldname, "property": prop})
 
 
 def make_custom_fields():
@@ -203,6 +235,7 @@ def after_uninstall():
 
 	remove_sidebar_rows(SIDEBAR)
 	remove_custom_fields()
+	remove_properties()
 	for dock in frappe.get_all("Dock", filters={"app": APP}, pluck="name"):
 		frappe.delete_doc("Dock", dock, ignore_permissions=True, force=True)
 	if frappe.db.exists("Custom HTML Block", BLOCK):

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7a0950756ae678dd29b2c98f3d723e4c708dca71ccc23c43960eba4ffeddb183 -->
+<!-- translated from CHANGELOG.md sha256 749ccf613fce3a25e485494e8c61807b232f764ceb7246305ec047ff5b5c814c -->
 <!-- translated from CHANGELOG.md sha256 c81513acc0b4b78bb6a1fa85698cb5283c204bf043228b17d8bc22cddfedfc5c -->
 # Änderungen
 
@@ -29,3 +29,4 @@ Alle nennenswerten Änderungen an Forderungsbote stehen in dieser Datei. Das For
 - Die deutschen Texte haben eine Leerzeile nach der Anrede und vor dem Gruß, auch wo ein aus der Druck-App übernommener Text auf die Anrede folgt; deutsche Texte gehen nach der Anrede klein weiter; die Schreiben nennen Zinsen und Kosten nur, soweit die Mahnung sie fordert.
 - Die App nennt ERPNext 16.64.1 als Mindestversion (die erste mit `Overdue Payment.interest_from` und `get_paid_dunning_amounts`), lehnt Installation und Migration auf einem älteren ERPNext ab, und ihre Tests laufen gegen diese Version wie gegen die aktuelle.
 - Das Schreiben einer Mahnung folgt einer Sprache (der Drucksprache des Kunden, sonst der der Rechnung, sonst dem Standardtext der Stufe); der Text eines Entwurfs wird auch nach einem Verzicht neu gerendert; Text und Titel der Stufen der Druck-App werden nur in die Schreiben der Sprache übernommen, in der sie geschrieben sind.
+- Der Bericht „Fällige Mahnungen“ fragt nach, bevor er Mahnungen erstellt (wie viele, für wie viele Kunden, die Summe), verlinkt, was er erstellt hat, nennt eine Mahnung in der Einzahl, zeigt 20 Fälle je Seite mit der Seitenzahl und prüft für die Vorschau nicht jeden Fall zweimal; das Laden der Stufen hat eine eigene Schaltfläche, bietet die Ertragskonten des Unternehmens an, nennt, was es geladen hat, und bietet an, die Zahlungserinnerung zur Standard-Mahnart zu machen; die Einrichtungsprüfung nennt eine Standard-Mahnart ohne Stufe; Daten in Meldungen sind für den Benutzer formatiert; die eigenen Wörter der App in Sätzen sind übersetzt; die Übernahmelücken sind eine Zeile der Ausgabe der Migration; die Mahnung zeigt, was sie ablöst; das Formular der Mahnart zeigt ihre Texte als Vorschau und blendet bei einer Stufe den eigenen Zinssatz von ERPNext aus.

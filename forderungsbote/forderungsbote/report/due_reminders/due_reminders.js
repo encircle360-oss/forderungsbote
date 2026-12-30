@@ -27,6 +27,28 @@ frappe.query_reports["Due Reminders"] = {
 				frappe.msgprint(__("Select the cases to dun first."));
 				return;
 			}
+			const customers = new Set(checked.map((row) => row.customer)).size;
+			const sums = {};
+			for (const row of checked) {
+				const currency = row.dunning_currency || row.currency;
+				sums[currency] = (sums[currency] || 0) + (row.grand_total || 0);
+			}
+			const total = Object.entries(sums)
+				.map(([currency, sum]) => format_currency(sum, currency))
+				.join(" + ");
+			const question =
+				checked.length === 1
+					? __("Create and submit 1 Dunning for 1 customer, claiming {0} in total?", [
+							total,
+						])
+					: __("Create and submit {0} Dunnings for {1} customers, claiming {2} in total?", [
+							checked.length,
+							customers,
+							total,
+						]);
+			frappe.confirm(question, () => create(checked));
+		});
+		const create = (checked) =>
 			frappe.call({
 				method: "forderungsbote.dunning_levels.create_due_dunnings",
 				args: {
@@ -42,10 +64,12 @@ frappe.query_reports["Due Reminders"] = {
 				},
 				freeze: true,
 			}).then((response) => {
-				const failed = response.message.failed.map((row) => `${row[0]}: ${row[2]}`).join("<br>");
-				frappe.msgprint(response.message.message + (failed ? `<br>${failed}` : ""));
+				const result = response.message;
+				const links = result.created.map((name) => frappe.utils.get_form_link("Dunning", name, true));
+				const failed = result.failed.map((row) => `${row[0]}: ${row[2]}`);
+				const lines = [result.message, links.join(", "), ...failed].filter(Boolean);
+				frappe.msgprint(lines.join("<br>"));
 				report.refresh();
 			});
-		});
 	},
 };
