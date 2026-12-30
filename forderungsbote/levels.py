@@ -87,6 +87,8 @@ SPREAD_TOO_HIGH = (
 	"A level for all customers or for consumers may carry at most {0} percentage points above {1}."
 )
 UNKNOWN_CHANNEL = "Row {0}: {1} is no channel an app of this site declares."
+UNKNOWN_RULE_NAME = "Row {0}: {1} is no dispatch rule an app of this site offers for this level."
+SENDING = ("Send by E-Mail", "Send by Post")
 WAIVER_REASON = "Give the reason why this Dunning claims no charges."
 DRAFT_EXISTS = "{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made."
 UNKNOWN_RULE = "The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type."
@@ -134,6 +136,7 @@ TEXTS = (
 	WAIT_TOO_SHORT,
 	SPREAD_TOO_HIGH,
 	UNKNOWN_CHANNEL,
+	UNKNOWN_RULE_NAME,
 	WAIVER_REASON,
 	CREATE_AND_SUBMIT,
 	NOTHING_SELECTED,

@@ -243,3 +243,9 @@ Dunning Charges Not Carried,Nicht übernommene Mahnkosten
 Earlier Charges Not Carried,Nicht übernommene frühere Kosten
 Reason,Grund
 "The code of the reason: consumer, customer_kind_changed, credited_since and rate_corrected mean the charges are not owed any more; other_legal_basis leaves them for a person to decide.","Der Code des Grundes: consumer, customer_kind_changed, credited_since und rate_corrected bedeuten, dass die Kosten nicht mehr geschuldet sind; other_legal_basis überlässt die Entscheidung einer Person."
+Dispatch Rule,Versandregel
+Dispatch Rule for {0},Versandregel für {0}
+Row {0}: {1} is no dispatch rule an app of this site offers for this level.,"Zeile {0}: {1} ist keine Versandregel, die eine App dieser Site für diese Stufe anbietet."
+"Row {1} of the level {0} names the dispatch rule {2}, which no app of this site offers. Choose a rule the dispatch app offers, or install it.","Zeile {1} der Stufe {0} nennt die Versandregel {2}, die keine App dieser Site anbietet. Wählen Sie eine Regel, die die Versand-App anbietet, oder installieren Sie sie."
+"Row {1} of the level {0} says {2} but names no dispatch rule, so nothing sends it automatically. Name the rule of the dispatch app that sends it, or install an app that provides dispatch rules.","Zeile {1} der Stufe {0} sagt {2}, nennt aber keine Versandregel; nichts versendet sie deshalb automatisch. Nennen Sie die Regel der Versand-App, die sie versendet, oder installieren Sie eine App, die Versandregeln anbietet."
+"The rule of the dispatch app that sends a Dunning of this level for this action, as the apps of the site offer them; empty: nobody sends it automatically.","Die Regel der Versand-App, die eine Mahnung dieser Stufe für diese Aktion versendet, wie die Apps der Site sie anbieten; leer: niemand versendet sie automatisch."
