@@ -92,6 +92,7 @@ UNKNOWN_CHANNEL = "Row {0}: {1} is no channel an app of this site declares."
 UNKNOWN_RULE_NAME = "Row {0}: {1} is no dispatch rule an app of this site offers for this level."
 SENDING = ("Send by E-Mail", "Send by Post")
 WAIVER_REASON = "Give the reason why this Dunning claims no charges."
+BATCH_LOST = "The database ended the run in a deadlock, so none of its Dunnings were kept: {0} made before are undone and {1} cases were not run. Run the report again for them."
 CONCURRENT = (
 	"Another job is making a Dunning of {0} at this moment; ask again, and the Dunning it made is returned."
 )
@@ -149,6 +150,7 @@ TEXTS = (
 	NEEDS_INCOME_ACCOUNT,
 	DRAFT_EXISTS,
 	CONCURRENT,
+	BATCH_LOST,
 	UNKNOWN_RULE,
 	DATE_BEFORE,
 	BOOKED_AFTER,

@@ -460,36 +460,48 @@ def _check_level(dunning_type: str, company: str, customer: str) -> dict:
 	return level
 
 
+INVOICE_INDEX = "forderungsbote_sales_invoice"
+"""The index on the invoice of ERPNext's overdue-payment rows, which the locking read of the existing Dunnings of a
+case goes through, so that it locks the rows of that invoice only."""
+
+
+def ensure_invoice_index() -> None:
+	"""The index INVOICE_INDEX, on install and migrate; it stays when the app is removed, as it does no harm."""
+	if not frappe.db.has_index(f"tab{OVERDUE_PAYMENT}", INVOICE_INDEX):
+		frappe.db.add_index(OVERDUE_PAYMENT, ["sales_invoice"], index_name=INVOICE_INDEX)
+
+
 def _existing(
 	sales_invoice: str, rows: list[str], dunning_type: str, lock: bool = False
 ) -> list[frappe._dict]:
 	"""The Dunnings not cancelled of the type for exactly these rows of the invoice, or for any of its rows where none
-	are named, with their date and state, the oldest first; one query, a locking read where `lock` is set, so that a
-	transaction that read before it took the lock on the invoice still sees a Dunning another one committed since."""
+	are named, with their date and state, the oldest first; one query that starts from the overdue-payment rows of the
+	invoice (through INVOICE_INDEX). Where `lock` is set it is a locking read, so that a transaction that read before it
+	took the lock on the invoice still sees a Dunning another one committed since; the lock covers the overdue-payment
+	rows of this invoice, the Dunnings they belong to and the other rows of those Dunnings, not the Dunnings of other
+	invoices of the type."""
+	mine = frappe.qb.DocType(OVERDUE_PAYMENT).as_("mine")
 	dunning = frappe.qb.DocType(DUNNING)
-	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
-	theirs = (
-		frappe.qb.from_(payment)
-		.select(payment.parent)
-		.where(payment.parenttype == DUNNING)
-		.where(payment.sales_invoice == sales_invoice)
-	)
+	every = frappe.qb.DocType(OVERDUE_PAYMENT).as_("every")
 	query = (
-		frappe.qb.from_(payment)
+		frappe.qb.from_(mine)
 		.join(dunning)
-		.on(dunning.name == payment.parent)
+		.on(dunning.name == mine.parent)
+		.join(every)
+		.on((every.parent == dunning.name) & (every.parenttype == DUNNING))
 		.select(
 			dunning.name,
 			dunning.posting_date,
 			dunning.docstatus,
 			dunning.creation,
-			payment.sales_invoice,
-			payment.payment_schedule,
+			every.name.as_("row_name"),
+			every.sales_invoice,
+			every.payment_schedule,
 		)
-		.where(payment.parenttype == DUNNING)
+		.where(mine.sales_invoice == sales_invoice)
+		.where(mine.parenttype == DUNNING)
 		.where(dunning.dunning_type == dunning_type)
 		.where(dunning.docstatus < 2)
-		.where(dunning.name.isin(theirs))
 	)
 	if lock:
 		query = query.for_update()
@@ -503,16 +515,33 @@ def _existing(
 				docstatus=row.docstatus,
 				creation=str(row.creation),
 				invoices=set(),
-				rows=[],
+				rows={},
 			),
 		)
 		found.invoices.add(row.sales_invoice)
-		found.rows.append(row.payment_schedule or levels.WHOLE_INVOICE)
+		found.rows[row.row_name] = row.payment_schedule or levels.WHOLE_INVOICE
 	return [
 		found
 		for found in sorted(grouped.values(), key=lambda item: (item.creation, item.name))
-		if found.invoices == {sales_invoice} and (not rows or sorted(found.rows) == sorted(rows))
+		if found.invoices == {sales_invoice} and (not rows or sorted(found.rows.values()) == sorted(rows))
 	]
+
+
+CHANGED_SINCE_READ = 1020
+"""MariaDB's error for a locking read of a row another transaction changed after this one began to read; it ends the
+statement, not the transaction (unlike a deadlock, 1213, after which the transaction is rolled back)."""
+
+
+def _mariadb_code(error: BaseException) -> int | None:
+	"""The number of the database error inside a wrapped exception."""
+	for arg in getattr(error, "args", ()):
+		if isinstance(arg, int):
+			return arg
+		if isinstance(arg, BaseException):
+			found = _mariadb_code(arg)
+			if found is not None:
+				return found
+	return None
 
 
 def _plan(
@@ -536,7 +565,9 @@ def _plan(
 	draft = None
 	try:
 		existing = _existing(sales_invoice, rows, dunning_type, lock=lock)
-	except frappe.QueryDeadlockError:
+	except frappe.QueryDeadlockError as error:
+		if _mariadb_code(error) != CHANGED_SINCE_READ:
+			raise
 		refuse(levels.CONCURRENT_CODE, levels.CONCURRENT, sales_invoice)
 	for found in existing:
 		if found.posting_date == day and found.docstatus == 1:
@@ -1601,7 +1632,7 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 	if not selected:
 		frappe.throw(_(levels.NOTHING_SELECTED))
 	created, failed = [], []
-	for case in selected:
+	for index, case in enumerate(selected):
 		frappe.db.savepoint(SAVEPOINT)
 		try:
 			owner = frappe.db.get_value(DUNNING_TYPE, case["dunning_type"], "company")
@@ -1618,9 +1649,33 @@ def create_due_dunnings(company: str, cases: str | list, posting_date: str | dat
 					expected_level_reached=case.get("level_reached"),
 				)
 			)
+		except frappe.QueryDeadlockError:
+			return _batch_lost(created, failed, selected[index:])
 		except frappe.ValidationError as error:
-			frappe.db.rollback(save_point=SAVEPOINT)
+			try:
+				frappe.db.rollback(save_point=SAVEPOINT)
+			except Exception:
+				return _batch_lost(created, failed, selected[index:])
 			failed.append([case["sales_invoice"], getattr(error, "code", ""), str(error)])
 		else:
 			frappe.db.release_savepoint(SAVEPOINT)
-	return {"created": created, "failed": failed, "message": _(levels.CREATED).format(len(created))}
+	return {
+		"created": created,
+		"failed": failed,
+		"lost": [],
+		"not_run": [],
+		"message": _(levels.CREATED).format(len(created)),
+	}
+
+
+def _batch_lost(created: list, failed: list, rest: list) -> dict:
+	"""The end of a batch whose transaction the database rolled back (a deadlock): the Dunnings made before in it are
+	gone too, so they are named as lost, and the cases not run are named, all to be run again."""
+	frappe.db.rollback()
+	return {
+		"created": [],
+		"failed": failed,
+		"lost": created,
+		"not_run": [[case["sales_invoice"], case["dunning_type"]] for case in rest],
+		"message": _(levels.BATCH_LOST).format(len(created), len(rest)),
+	}

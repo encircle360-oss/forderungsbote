@@ -71,6 +71,7 @@ def after_install():
 	reference_rates.ensure_presets()
 	take_over_print_settings()
 	direct_debit.mark_all_collected()
+	dunning_levels.ensure_invoice_index()
 	dunning_levels.mark_individuals_as_consumers()
 	checks.print_takeover_gaps()
 
@@ -80,6 +81,7 @@ def after_migrate():
 	make_custom_fields()
 	reference_rates.ensure_presets()
 	direct_debit.mark_all_collected()
+	dunning_levels.ensure_invoice_index()
 	checks.print_takeover_gaps()
 
 

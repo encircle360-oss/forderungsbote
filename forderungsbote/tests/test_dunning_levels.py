@@ -561,10 +561,7 @@ class ReportPageTest(data.SiteTestCase):
 		level("Muster-Erinnerung", 1)
 		mine = {overdue().name for _index in range(3)}
 		with mock.patch.object(report, "PAGE_SIZE", 2):
-			pages = [
-				report.execute({"company": data.COMPANY, "page": page})[1]
-				for page in (1, 2, 3)
-			]
+			pages = [report.execute({"company": data.COMPANY, "page": page})[1] for page in (1, 2, 3)]
 		self.assertEqual([len(page) <= 2 for page in pages], [True, True, True])
 		seen = [row["sales_invoice"] for page in pages for row in page]
 		self.assertEqual(len(seen), len(set(seen)))
