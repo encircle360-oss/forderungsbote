@@ -526,13 +526,19 @@ def _plan(
 ) -> tuple[frappe._dict | None, levels.Case | None]:
 	"""What make_dunning would do for the case, the one path for it and the preview: the Dunning of the same case and
 	day that exists (then nothing new is made; a draft of it is checked again), or the case to make it for; refusals
-	with their codes for a future date, a draft of the case on another day and a case not due as expected."""
+	with their codes for a future date, a draft of the case on another day, a case not due as expected, and
+	concurrent_change where the database cannot show a transaction that read before the lock a Dunning another one
+	made since (MariaDB refuses that locking read); asked again in a new transaction, the call finds it."""
 	if day > getdate():
 		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
 	if lock:
 		frappe.db.get_value(INVOICE, sales_invoice, "name", for_update=True)
 	draft = None
-	for found in _existing(sales_invoice, rows, dunning_type, lock=lock):
+	try:
+		existing = _existing(sales_invoice, rows, dunning_type, lock=lock)
+	except frappe.QueryDeadlockError:
+		refuse(levels.CONCURRENT_CODE, levels.CONCURRENT, sales_invoice)
+	for found in existing:
 		if found.posting_date == day and found.docstatus == 1:
 			return found, None
 		if found.docstatus == 0 and found.posting_date != day:
@@ -604,8 +610,10 @@ def make_dunning(
 	"""Makes the Dunning of the rows at the level due for them, with ERPNext and the Dunning Type; its charges follow
 	from the level when it is validated. The invoice is locked; the level must be the next one due for exactly these
 	rows on the day, which is not after today, and what is outstanding and the level reached must be as expected
-	where given. A second call for the same case and day returns the Dunning the first made; a draft of it is checked
-	again, validated anew and submitted where asked, and a draft of the case of another day is refused. Refusals are
+	where given. A second call for the same case and day returns the Dunning the first made; where submit is asked, a
+	draft of it is checked again, validated anew and submitted (a draft another transaction made after this one began
+	to read cannot be read whole yet and is refused with draft_exists), and a draft of the case of another day is
+	refused. Refusals are
 	DunningRefused with a stable code."""
 	frappe.has_permission(DUNNING, "create", throw=True)
 	if submit:
@@ -617,11 +625,14 @@ def make_dunning(
 	)
 	if existing and case is None:
 		return existing.name
+	if existing and not submit:
+		return existing.name
 	if existing:
-		draft = frappe.get_doc(DUNNING, existing.name)
+		draft = frappe.get_doc(DUNNING, existing.name, for_update=True)
+		if not draft.get("overdue_payments"):
+			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, existing.name, existing.posting_date)
 		draft.save()
-		if submit:
-			draft.submit()
+		draft.submit()
 		return draft.name
 	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
 	dunning.insert()

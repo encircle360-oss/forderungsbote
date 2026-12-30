@@ -264,3 +264,4 @@ Reference Interest Rate Title,Titel des Referenzzinssatzes
 Reference Rate,Referenzzinssatz
 The printed title of the series of the reference rate in the language of the Dunning.,Der gedruckte Titel der Reihe des Referenzzinssatzes in der Sprache der Mahnung.
 "The title a letter prints for this series, per language; the first row where a language has none, the name of the series where there are none.","Der Titel, den ein Schreiben für diese Reihe druckt, je Sprache; die erste Zeile, wo eine Sprache keine hat, der Name der Reihe, wo es keine gibt."
+"Another job is making a Dunning of {0} at this moment; ask again, and the Dunning it made is returned.","Ein anderer Auftrag erstellt gerade eine Mahnung zu {0}; fragen Sie erneut an, dann wird die Mahnung zurückgegeben, die er erstellt hat."
