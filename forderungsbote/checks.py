@@ -4,13 +4,15 @@
 import frappe
 
 from forderungsbote import levels, ownership
-from forderungsbote.dunning_levels import ACTION, individuals_not_marked, rule_names
+from forderungsbote.dunning_levels import ACTION, individuals_not_marked, rule_names, takeover_gaps
 from forderungsbote.findings import (
 	DUPLICATE_HOOK,
 	IDLE_TWIN,
 	INDIVIDUAL_AS_BUSINESS,
 	NO_DISPATCH_RULE,
 	NO_INCOME_ACCOUNT,
+	NOT_CARRIED_OVER,
+	TEXTS_BY_CODE,
 	UNKNOWN_DISPATCH_RULE,
 	Finding,
 )
@@ -38,6 +40,12 @@ def _dispatch_findings(dunning_type: str) -> list[Finding]:
 	return found
 
 
+def print_takeover_gaps() -> None:
+	"""What is not carried over from the print app's settings, in the output of install and migrate."""
+	for gap in takeover_gaps():
+		print(frappe._(TEXTS_BY_CODE[NOT_CARRIED_OVER]).format(*gap))  # noqa: T201 -- the output of install and migrate
+
+
 def findings() -> list[Finding]:
 	found = []
 	used = ownership.foreign_settings_used()
@@ -54,6 +62,7 @@ def findings() -> list[Finding]:
 		if (row.dunning_fee or row.reference_interest_rate) and not row.income_account:
 			found.append(Finding(NO_INCOME_ACCOUNT, (row.name,)))
 		found += _dispatch_findings(row.name)
+	found += [Finding(NOT_CARRIED_OVER, gap) for gap in takeover_gaps()]
 	for name in individuals_not_marked():
 		found.append(Finding(INDIVIDUAL_AS_BUSINESS, (name,)))
 	return found

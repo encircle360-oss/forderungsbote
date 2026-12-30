@@ -209,6 +209,21 @@ def _second(salutation_de: str, salutation_en: str, charges_de: str, charges_en:
 
 
 FINAL_TITLES = {"de": "Letzte Mahnung", "en": "Final Reminder"}
+VERBRAUCHER = " (Verbraucher)"
+PRINT_APP_TITLES = frozenset(
+	{
+		"Payment Reminder",
+		"Reminder",
+		"Second Reminder",
+		"Final Reminder",
+		"Zahlungserinnerung",
+		"Mahnung",
+		"2. Mahnung",
+		"Letzte Mahnung",
+	}
+)
+"""The titles the print app printed by default, in English and German; a level that kept one of them keeps the
+titles of the preset per language."""
 WITH_CHARGES = ("mit den angegebenen Zinsen und Kosten", "with the interest and charges stated")
 WITH_INTEREST = ("mit den angegebenen Zinsen", "with the interest stated")
 FIRST_TEXTS = _first(BUSINESS_DE, BUSINESS_EN, *WITH_CHARGES)

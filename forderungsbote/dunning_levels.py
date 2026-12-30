@@ -1186,24 +1186,33 @@ def dispatch_channels() -> list[str]:
 
 
 def _print_levels(company: str) -> dict[int, frappe._dict]:
-	"""The days to pay and texts the print app kept for the levels of the company, where its table exists."""
+	"""The titles, days to pay and texts the print app kept for the levels of the company, where its table exists."""
 	if not frappe.db.table_exists(PRINT_LEVELS):
 		return {}
 	table = frappe.qb.DocType(PRINT_LEVELS)
 	rows = (
 		frappe.qb.from_(table)
-		.select(table.level, table.days_to_pay, table.text)
+		.select(table.level, table.title, table.days_to_pay, table.text)
 		.where(table.parent == company)
 		.run(as_dict=True)
 	)
 	return {int(row.level): row for row in rows if row.level}
 
 
-def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
+def _kept_text(text: str) -> str:
+	"""A level text of the print app as a paragraph of a letter text, with its deadline as the letter prints it."""
 	from forderungsbote.presets.germany import DEADLINE
 
+	return "<p>" + frappe.utils.escape_html(text).replace("{deadline}", DEADLINE) + "</p>"
+
+
+def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
+	"""The values of a Dunning Type for a preset level, with what the print app kept for its number: days to pay that
+	end before the next level is due, its own text in every language (after the salutation of each), as the print app
+	printed it in every language, and its own title in every language unless it kept a default title."""
+	from forderungsbote.presets.germany import PRINT_APP_TITLES
+
 	payment_days = preset.payment_days
-	keep_salutation = preset.texts[0].body.split("</p>", 1)[0] + "</p>" if preset.texts else ""
 	texts = [
 		{
 			"language": text.language,
@@ -1214,20 +1223,18 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 		}
 		for index, text in enumerate(preset.texts)
 	]
+	kept = kept or frappe._dict()
 	if (
-		kept
-		and kept.days_to_pay
+		kept.get("days_to_pay")
 		and int(kept.days_to_pay) > 0
 		and (next_wait is None or int(kept.days_to_pay) < next_wait)
 	):
 		payment_days = int(kept.days_to_pay)
-	if kept and (kept.text or "").strip() and texts:
-		texts[0]["body_text"] = (
-			keep_salutation
-			+ "<p>"
-			+ frappe.utils.escape_html(kept.text).replace("{deadline}", DEADLINE)
-			+ "</p>"
-		)
+	for row in texts:
+		if (kept.get("text") or "").strip():
+			row["body_text"] = row["body_text"].split("</p>", 1)[0] + "</p>" + _kept_text(kept.text)
+		if (kept.get("title") or "").strip() and kept.title.strip() not in PRINT_APP_TITLES:
+			row["letter_title"] = kept.title.strip()
 	return {
 		"dunning_type": preset.title,
 		"dunning_fee": float(preset.fee),
@@ -1245,6 +1252,75 @@ def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> 
 			{"action": action.action, "execution": action.execution} for action in preset.actions
 		],
 	}
+
+
+def _final_levels(preset_levels, kept: dict) -> list:
+	"""A level for each number above the preset's that the print app kept (its "Letzte Mahnung" and beyond), for each
+	kind of customer with the rules of the preset's last level of that kind, so that no level a company used is lost;
+	its printed title is "Letzte Mahnung" / "Final Reminder" unless the print app kept one of its own."""
+	from dataclasses import replace
+
+	from forderungsbote.presets.germany import FINAL_TITLES, VERBRAUCHER
+
+	last = max(level.number for level in preset_levels)
+	found = []
+	for number in sorted(number for number in kept if number > last):
+		for level in (level for level in preset_levels if level.number == last):
+			suffix = VERBRAUCHER if level.title.endswith(VERBRAUCHER) else ""
+			found.append(
+				replace(
+					level,
+					title=f"Mahnstufe {number}{suffix}",
+					number=number,
+					texts=tuple(
+						replace(text, title=FINAL_TITLES.get(text.language, text.title))
+						for text in level.texts
+					),
+				)
+			)
+	return found
+
+
+def takeover_gaps() -> list[tuple[str, int, str]]:
+	"""What the print app kept for a dunning level of a company that the levels of the company do not carry: the
+	level itself, its days to pay, its text or its own title; as (company, level number, part)."""
+	from forderungsbote.presets.germany import PRINT_APP_TITLES
+
+	if not frappe.db.table_exists(PRINT_LEVELS):
+		return []
+	table = frappe.qb.DocType(PRINT_LEVELS)
+	found = []
+	for row in (
+		frappe.qb.from_(table)
+		.select(table.parent, table.level, table.title, table.days_to_pay, table.text)
+		.orderby(table.parent)
+		.orderby(table.level)
+		.run(as_dict=True)
+	):
+		if not row.level or not frappe.db.exists("Company", row.parent):
+			continue
+		names = frappe.get_all(
+			DUNNING_TYPE, filters={"company": row.parent, "dunning_level": int(row.level)}, pluck="name"
+		)
+		if not names:
+			found.append((row.parent, int(row.level), "level"))
+			continue
+		docs = [frappe.get_doc(DUNNING_TYPE, name) for name in names]
+		letters = [letter for doc in docs for letter in doc.dunning_letter_text]
+		if row.days_to_pay and all(int(doc.payment_days or 0) != int(row.days_to_pay) for doc in docs):
+			found.append((row.parent, int(row.level), "days to pay"))
+		if (row.text or "").strip() and any(
+			_kept_text(row.text) not in (letter.body_text or "") for letter in letters
+		):
+			found.append((row.parent, int(row.level), "text"))
+		title = (row.title or "").strip()
+		if (
+			title
+			and title not in PRINT_APP_TITLES
+			and any(letter.letter_title != title for letter in letters)
+		):
+			found.append((row.parent, int(row.level), "title"))
+	return found
 
 
 def _with_rule(values: dict, rule: str | None) -> dict:
@@ -1283,15 +1359,16 @@ def load_german_presets(
 		frappe.throw(_(levels.NEEDS_INCOME_ACCOUNT))
 	cost_center = frappe.db.get_value("Company", company, "cost_center")
 	kept = _print_levels(company)
+	to_load = [*preset.levels, *_final_levels(preset.levels, kept)]
 	next_waits = {
 		level.number: min(
-			(other.wait_days for other in preset.levels if other.number == level.number + 1), default=None
+			(other.wait_days for other in to_load if other.number == level.number + 1), default=None
 		)
-		for level in preset.levels
+		for level in to_load
 	}
 	abbr = frappe.db.get_value("Company", company, "abbr")
 	names = []
-	for level in sorted(preset.levels, key=lambda level: level.number):
+	for level in sorted(to_load, key=lambda level: level.number):
 		own_title = f"{level.title} ({abbr})"
 		found = frappe.db.get_value(
 			DUNNING_TYPE, {"dunning_type": ("in", (own_title, level.title)), "company": company}, "name"

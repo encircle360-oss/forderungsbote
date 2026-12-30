@@ -21,7 +21,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import flt, getdate
 
-from forderungsbote import dunning_levels, fields, ownership, reference_rates, sepa
+from forderungsbote import checks, dunning_levels, fields, ownership, reference_rates, sepa
 from forderungsbote.about import BLOCK
 from forderungsbote.presets import bundesbank, germany
 from forderungsbote.rates import Rate
@@ -71,12 +71,14 @@ def after_install():
 	reference_rates.ensure_presets()
 	take_over_print_settings()
 	dunning_levels.mark_individuals_as_consumers()
+	checks.print_takeover_gaps()
 
 
 def after_migrate():
 	ownership.take()
 	make_custom_fields()
 	reference_rates.ensure_presets()
+	checks.print_takeover_gaps()
 
 
 def make_custom_fields():
@@ -117,12 +119,27 @@ def take_over_print_settings():
 					"sepa_creditor_identifier",
 					sepa.normalized_creditor_identifier(identifier),
 				)
+	if "base_rate_auto_update" in columns and any(
+		frappe.qb.from_(table).select(table.base_rate_auto_update).run(pluck=True)
+	):
+		_keep_automatic_retrieval()
 	if "direct_debit_mode_of_payment" in columns:
 		modes = frappe.qb.from_(table).select(table.direct_debit_mode_of_payment).distinct().run(pluck=True)
 		for mode in modes:
 			if mode and frappe.db.exists("Mode of Payment", mode):
 				frappe.db.set_value("Mode of Payment", mode, "sepa_direct_debit", 1)
 	take_over_base_rates()
+
+
+def _keep_automatic_retrieval() -> None:
+	"""A site whose print app fetched the base rate automatically keeps fetching it: the series of the German base rate
+	gets its automatic retrieval switched on; it is never switched off here."""
+	if not frappe.db.exists(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE):
+		return
+	doc = frappe.get_doc(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE)
+	if not doc.automatic_retrieval:
+		doc.automatic_retrieval = 1
+		doc.save(ignore_permissions=True)
 
 
 def take_over_base_rates(series: str = germany.BASE_RATE_TITLE):
