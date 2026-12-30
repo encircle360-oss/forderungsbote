@@ -10,6 +10,7 @@
   "issuer",
   "column_break_series",
   "day_count_convention",
+  "consumer_spread_limit",
   "retrieval_section",
   "provider",
   "series_key",
@@ -56,6 +57,12 @@
    "default": "Actual/365",
    "reqd": 1,
    "description": "How the days of an interest period and of a year are counted: Actual counts the days of the calendar, 30E counts each month as 30 days."
+  },
+  {
+   "fieldname": "consumer_spread_limit",
+   "fieldtype": "Float",
+   "label": "Highest Spread towards Consumers",
+   "description": "The most percentage points above this rate a claim against a consumer may carry, such as 5 for the German base rate. Required once a level for all customers or for consumers uses the series; a Dunning never computes more for a consumer."
   },
   {
    "fieldname": "retrieval_section",
@@ -113,7 +120,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Forderungsbote",
  "name": "Reference Interest Rate",

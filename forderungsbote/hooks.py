@@ -30,13 +30,25 @@ after_migrate = ["forderungsbote.install.after_migrate"]
 after_uninstall = ["forderungsbote.install.after_uninstall"]
 
 # The SEPA mandate of a Sales Invoice on saving, the SEPA direct debit in its e-invoice, which eu_einvoice raises when
-# it is installed (direct_debit.py), and the creditor identifier of a Company.
+# it is installed (direct_debit.py), the creditor identifier of a Company, the checks of a level, the consumer of a new
+# Customer, and the charges and the submission of a Dunning whose Dunning
+# Type is a level (dunning_levels.py).
 doc_events = {
 	"Sales Invoice": {
 		"validate": "forderungsbote.direct_debit.set_mandate",
 		"after_einvoice_generation": "forderungsbote.direct_debit.write_einvoice_debit",
 	},
 	"Company": {"validate": "forderungsbote.direct_debit.validate_creditor_identifier"},
+	"Dunning": {
+		"validate": "forderungsbote.dunning_levels.charge",
+		"before_submit": "forderungsbote.dunning_levels.before_submit",
+		"on_change": "forderungsbote.dunning_levels.follow_status",
+	},
+	"Dunning Type": {"validate": "forderungsbote.dunning_levels.validate_type"},
+	"Customer": {
+		"before_insert": "forderungsbote.dunning_levels.set_consumer",
+		"validate": "forderungsbote.dunning_levels.note_consumer_by_hand",
+	},
 }
 # The values of the reference interest rates whose automatic retrieval is on, once a day (reference_rates.py).
 scheduler_events = {"daily": ["forderungsbote.reference_rates.daily"]}
@@ -49,4 +61,12 @@ forderungsbote_reference_rate_providers = ["forderungsbote.presets.bundesbank.PR
 forderungsbote_presets = ["forderungsbote.presets.germany.PRESET"]
 
 # The SEPA mandate of a Sales Invoice is offered from the enabled mandates of its company and customer.
-doctype_js = {"Sales Invoice": "public/js/sales_invoice.js"}
+# A level offers the print formats of Dunning and the channels apps declare for its actions; the forms of a level and
+# of a Dunning show the warnings of its reference rate.
+doctype_js = {
+	"Sales Invoice": "public/js/sales_invoice.js",
+	"Dunning Type": "public/js/dunning_type.js",
+	"Dunning": "public/js/dunning.js",
+}
+# The list of Dunning Types loads the German levels for a company.
+doctype_list_js = {"Dunning Type": "public/js/dunning_type_list.js"}

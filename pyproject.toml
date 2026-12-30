@@ -73,6 +73,7 @@ testpaths = [
     "forderungsbote/tests/test_interest.py",
     "forderungsbote/tests/test_claim.py",
     "forderungsbote/tests/test_germany.py",
+    "forderungsbote/tests/test_levels.py",
 ]
 addopts = "--strict-markers"
 
@@ -86,6 +87,7 @@ source = [
     "forderungsbote.rates",
     "forderungsbote.interest",
     "forderungsbote.claim",
+    "forderungsbote.levels",
     "forderungsbote.presets",
 ]
 branch = true

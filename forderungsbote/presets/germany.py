@@ -1,6 +1,6 @@
 """The German preset: the base rate of § 247 BGB as a series with the values the Deutsche Bundesbank published since
-2002, its provider, and the rule for the start of default of § 286 Abs. 3 BGB. Data and rules only; nothing here is
-applied until a site loads it.
+2002, its provider, the rule for the start of default of § 286 Abs. 3 BGB, and the German dunning levels. Data and
+rules only; nothing here is applied until a site loads it.
 
 **Base rate.** The values from 1 January 2002 to 1 July 2026 are those of the time series BBIN1.M.DE.BBK.BBKBAS2.EUR.ME
 of the statistics web service of the Deutsche Bundesbank as read on 29.12.2026, the value from 1 January 2027 the one
@@ -10,13 +10,24 @@ the Bundesbank announced on its page about the base rate; old invoices compute f
 after the 30 days of § 286 Abs. 3 Satz 1 BGB: 30 days after the due date and the receipt of the invoice, the day of
 that event not counted (§ 187 Abs. 1 BGB), the period ending with its last day (§ 188 Abs. 1 BGB) or the next working
 day (§ 193 BGB, without public holidays, which depend on the place of performance). The day of the invoice stands for
-its receipt. Towards a consumer the 30 days count only where the invoice pointed them out (Halbsatz 2)."""
+its receipt. Towards a consumer the 30 days count only where the invoice pointed them out (Halbsatz 2).
+
+**Spread.** Towards a consumer the spread is 5 percentage points above the base rate (§ 288 Abs. 1 Satz 2 BGB), towards
+a business 9 points for a claim for payment (§ 288 Abs. 2 BGB); a level for consumers carries at most 5.
+
+**Levels.** A payment reminder five days after the due date, without fee or interest, fourteen days to pay, sent by
+e-mail automatically; a first dunning letter due the day after the reminder's deadline (fifteen days after the
+reminder), fourteen days to pay, with the flat sum of 40 euros of § 288 Abs. 5 BGB and interest at 9 points towards
+businesses and without flat sum at 5 points towards consumers, sent after confirmation; a second dunning letter the day
+after the first letter's deadline, fourteen days to pay, the flat sum once in total and the interest running on, after
+confirmation. Every letter states its deadline as a date."""
 
 from datetime import date, timedelta
 from decimal import Decimal
 
+from forderungsbote import levels
 from forderungsbote.claim import ONE_DAY, Reminder, Rule, after_first_reminder
-from forderungsbote.presets import Preset, SeriesPreset
+from forderungsbote.presets import Action, LevelPreset, Preset, SeriesPreset, Text
 from forderungsbote.presets.bundesbank import SERIES_KEY, SERIES_SOURCE, Provider
 from forderungsbote.rates import Rate
 
@@ -104,6 +115,99 @@ BASE_RATE = SeriesPreset(
 	day_count="Actual/365",
 	values=PUBLISHED,
 	source=SERIES_SOURCE,
+	consumer_spread_limit=Decimal(5),
 )
 
-PRESET = Preset("Germany", series=(BASE_RATE,), rules=(REMINDER_OR_30_DAYS,))
+DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
+REMINDER_TEXTS = (
+	Text(
+		"de",
+		"<p>sicher ist es Ihrer Aufmerksamkeit entgangen: Die folgenden Beträge sind noch offen. Bitte überweisen Sie sie bis zum "
+		+ DEADLINE
+		+ ". Haben Sie in den letzten Tagen bereits gezahlt, betrachten Sie dieses Schreiben bitte als gegenstandslos.</p>",
+		"<p>Mit freundlichen Grüßen</p>",
+	),
+	Text(
+		"en",
+		"<p>The amounts below are still open, which may have escaped your attention. Please transfer them by "
+		+ DEADLINE
+		+ ". If you have paid in the last few days, please disregard this letter.</p>",
+		"<p>Kind regards</p>",
+	),
+)
+FIRST_TEXTS = (
+	Text(
+		"de",
+		"<p>trotz unserer Zahlungserinnerung sind die folgenden Beträge noch offen. Bitte überweisen Sie sie mit den angegebenen Zinsen und Kosten bis zum "
+		+ DEADLINE
+		+ ".</p>",
+		"<p>Mit freundlichen Grüßen</p>",
+	),
+	Text(
+		"en",
+		"<p>Despite our payment reminder, the amounts below are still open. Please transfer them with the interest and charges stated by "
+		+ DEADLINE
+		+ ".</p>",
+		"<p>Kind regards</p>",
+	),
+)
+SECOND_TEXTS = (
+	Text(
+		"de",
+		"<p>die folgenden Beträge sind trotz unserer Mahnung weiterhin offen. Bitte überweisen Sie sie mit den angegebenen Zinsen und Kosten bis zum "
+		+ DEADLINE
+		+ "; danach behalten wir uns weitere Schritte vor.</p>",
+		"<p>Mit freundlichen Grüßen</p>",
+	),
+	Text(
+		"en",
+		"<p>Despite our dunning letter, the amounts below are still open. Please transfer them with the interest and charges stated by "
+		+ DEADLINE
+		+ "; after that we reserve further steps.</p>",
+		"<p>Kind regards</p>",
+	),
+)
+FLAT_SUM = Decimal(40)
+PAYMENT_DAYS = 14
+AUTOMATIC_EMAIL = (Action(levels.SEND_BY_EMAIL, levels.AUTOMATIC),)
+CONFIRMED_EMAIL = (Action(levels.SEND_BY_EMAIL, levels.BY_CONFIRMATION),)
+
+
+def _letter(
+	title: str, number: int, kind: str, fee: Decimal, spread: Decimal, texts: tuple[Text, ...]
+) -> LevelPreset:
+	return LevelPreset(
+		title=title,
+		number=number,
+		customer_kind=kind,
+		wait_days=PAYMENT_DAYS + 1,
+		payment_days=PAYMENT_DAYS,
+		fee=fee,
+		series=BASE_RATE_TITLE,
+		spread=spread,
+		interest_start=REMINDER_OR_30_DAYS.name,
+		flat_sum_basis=levels.PER_INVOICE,
+		actions=CONFIRMED_EMAIL,
+		texts=texts,
+	)
+
+
+LEVELS = (
+	LevelPreset(
+		title="Zahlungserinnerung",
+		number=1,
+		customer_kind=levels.ALL,
+		wait_days=5,
+		payment_days=PAYMENT_DAYS,
+		interest_start=REMINDER_OR_30_DAYS.name,
+		flat_sum_basis=levels.PER_INVOICE,
+		actions=AUTOMATIC_EMAIL,
+		texts=REMINDER_TEXTS,
+	),
+	_letter("1. Mahnung", 2, levels.BUSINESS, FLAT_SUM, Decimal(9), FIRST_TEXTS),
+	_letter("1. Mahnung (Verbraucher)", 2, levels.CONSUMER, Decimal(0), Decimal(5), FIRST_TEXTS),
+	_letter("2. Mahnung", 3, levels.BUSINESS, FLAT_SUM, Decimal(9), SECOND_TEXTS),
+	_letter("2. Mahnung (Verbraucher)", 3, levels.CONSUMER, Decimal(0), Decimal(5), SECOND_TEXTS),
+)
+
+PRESET = Preset("Germany", series=(BASE_RATE,), rules=(REMINDER_OR_30_DAYS,), levels=LEVELS)

@@ -1,0 +1,42 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 20:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "dunning",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "dunning",
+   "fieldtype": "Link",
+   "label": "Dunning",
+   "options": "Dunning",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Reason",
+   "in_list_view": 1,
+   "read_only": 1,
+   "description": "The code of the reason: consumer, customer_kind_changed, credited_since and rate_corrected mean the charges are not owed any more; other_legal_basis leaves them for a person to decide."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-30 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Forderungsbote",
+ "name": "Dunning Charges Not Carried",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

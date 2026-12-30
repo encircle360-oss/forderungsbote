@@ -21,7 +21,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import flt, getdate
 
-from forderungsbote import fields, ownership, reference_rates, sepa
+from forderungsbote import dunning_levels, fields, ownership, reference_rates, sepa
 from forderungsbote.about import BLOCK
 from forderungsbote.presets import bundesbank, germany
 from forderungsbote.rates import Rate
@@ -50,6 +50,7 @@ def after_install():
 	make_custom_fields()
 	reference_rates.ensure_presets()
 	take_over_print_settings()
+	dunning_levels.mark_individuals_as_consumers()
 
 
 def after_migrate():
@@ -61,7 +62,8 @@ def after_migrate():
 def make_custom_fields():
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-	create_custom_fields(fields.custom_fields(), update=True)
+	names = tuple(rule.name for rule in reference_rates.rules())
+	create_custom_fields(fields.custom_fields(names), update=True)
 
 
 def remove_custom_fields():
@@ -103,13 +105,13 @@ def take_over_print_settings():
 	take_over_base_rates()
 
 
-def take_over_base_rates():
+def take_over_base_rates(series: str = germany.BASE_RATE_TITLE):
 	"""The base rates entered in the tables of Business Document Settings, where they exist, into the series of the
-	German base rate: a value for a 1 January or 1 July within the plausible band of the Bundesbank, for a date the
+	German base rate (or the series named): a value for a 1 January or 1 July within the plausible band of the Bundesbank, for a date the
 	series does not hold; a date the companies gave different rates is left out."""
 	if not frappe.db.table_exists(PRINT_BASE_RATES):
 		return
-	if not frappe.db.exists(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE):
+	if not frappe.db.exists(reference_rates.DOCTYPE, series):
 		return
 	table = frappe.qb.DocType(PRINT_BASE_RATES)
 	found: dict[date, set[Decimal]] = {}
@@ -119,7 +121,7 @@ def take_over_base_rates():
 		day, rate = getdate(day), Decimal(str(flt(value, 4)))
 		if day.day == 1 and day.month in (1, 7) and bundesbank.LOWEST <= rate <= bundesbank.HIGHEST:
 			found.setdefault(day, set()).add(rate)
-	doc = frappe.get_doc(reference_rates.DOCTYPE, germany.BASE_RATE_TITLE)
+	doc = frappe.get_doc(reference_rates.DOCTYPE, series)
 	held = {row.valid_from for row in reference_rates.rows_of(doc)}
 	lacking = [
 		Rate(day, next(iter(rates)))

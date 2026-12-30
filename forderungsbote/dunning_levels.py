@@ -1,0 +1,1273 @@
+"""Dunning by level on a site. ERPNext's Dunning Type is the level (custom fields in forderungsbote/fields.py) and
+ERPNext's Dunning is the record of each letter; this module reads which claims are due for which level, makes or
+previews the Dunning of a case with ERPNext's own create_dunning, computes its charges when it is validated, keeps a
+Dunning whose interest cannot be computed from being submitted, checks the levels and lists the actions of a level. The
+rules are pure (forderungsbote/levels.py, forderungsbote/claim.py, forderungsbote/interest.py).
+
+The hook on the validation of a Dunning (`charge`, hooks.doc_events) works on every Dunning whose Dunning Type has a
+level, whoever makes it, after ERPNext has worked out its own values; a Dunning whose type has no level stays as
+ERPNext made it. Sending a Dunning and recording what was sent is the business of the app that sends; deciding to send
+it, of the automation. Amounts of a case are in the currency of the receivable account of its invoice; the charges of
+a Dunning are in its own currency, its fee converted from the currency of the company."""
+
+import json
+from datetime import date, timedelta
+from decimal import Decimal
+
+import frappe
+from frappe import _
+from frappe.utils import flt, getdate
+
+from forderungsbote import claim, direct_debit, levels, rates, reference_rates
+from forderungsbote.claim import Reminder
+from forderungsbote.levels import Claim, Level
+
+INVOICE = "Sales Invoice"
+SCHEDULE = "Payment Schedule"
+DUNNING = "Dunning"
+DUNNING_TYPE = "Dunning Type"
+OVERDUE_PAYMENT = "Overdue Payment"
+ACTION = "Dunning Type Action"
+NOTICE_HOOK = "forderungsbote_consumer_default_notice"
+CHANNEL_HOOK = "forderungsbote_dispatch_channels"
+LEVEL_FIELDS = (
+	"dunning_level",
+	"customer_kind",
+	"wait_days",
+	"payment_days",
+	"reference_interest_rate",
+	"interest_spread",
+	"interest_start",
+	"flat_sum_basis",
+)
+SAVEPOINT = "forderungsbote_due_dunning"
+MINIMUM = Decimal(1)
+PRINT_LEVELS = "Business Document Dunning Level"
+NOT_CARRIED_TABLE = "charges_not_carried"
+
+
+class DunningRefused(frappe.ValidationError):
+	"""A Dunning that is refused, with a stable code of forderungsbote.levels.CODES for the calling app."""
+
+	code = ""
+
+
+def refuse(code: str, text: str, *values) -> None:
+	message = _(text).format(*values)
+	error = DunningRefused(message)
+	error.code = code
+	raise error
+
+
+def _decimal(value) -> Decimal:
+	return Decimal(str(flt(value, 9)))
+
+
+def level_of(dunning_type: str | None) -> dict | None:
+	"""The level fields of a Dunning Type with its name, company, fee and income account; None for a type without a
+	level."""
+	if not dunning_type:
+		return None
+	found = frappe.db.get_value(
+		DUNNING_TYPE,
+		dunning_type,
+		["name", "company", "dunning_fee", "income_account", *LEVEL_FIELDS],
+		as_dict=True,
+	)
+	if not found or not found.dunning_level:
+		return None
+	return {
+		"dunning_type": found.name,
+		"company": found.company,
+		"dunning_fee": _decimal(found.dunning_fee),
+		"income_account": found.income_account or None,
+		"dunning_level": int(found.dunning_level),
+		"customer_kind": found.customer_kind or levels.ALL,
+		"wait_days": int(found.wait_days or 0),
+		"payment_days": int(found.payment_days or 0),
+		"reference_interest_rate": found.reference_interest_rate or None,
+		"interest_spread": _decimal(found.interest_spread),
+		"interest_start": found.interest_start or claim.FIRST_REMINDER.name,
+		"flat_sum_basis": found.flat_sum_basis or levels.PER_INVOICE,
+	}
+
+
+def _level(row) -> Level:
+	return Level(
+		row.name,
+		int(row.dunning_level),
+		row.customer_kind or levels.ALL,
+		int(row.wait_days or 0),
+		int(row.payment_days or 0),
+	)
+
+
+def levels_of(company: str) -> list[Level]:
+	return [
+		_level(row)
+		for row in frappe.get_all(
+			DUNNING_TYPE,
+			filters={"company": company, "dunning_level": (">", 0)},
+			fields=["name", "dunning_level", "customer_kind", "wait_days", "payment_days"],
+		)
+	]
+
+
+def is_consumer(customer: str) -> bool:
+	return bool(frappe.db.get_value("Customer", customer, "consumer"))
+
+
+def history(invoices, exclude: str = "") -> list[frappe._dict]:
+	"""The rows of the submitted Dunnings with a level of the invoices, apart from the Dunning `exclude`: Dunning, its
+	date, when it was made, its status, whether its charges were waived, the customer kind it was made for, the deadline
+	it granted, its level, the legal basis it used (series, spread, flat-sum basis), its fee in the currency of the company, its amount of
+	charges, the invoice and the row ("" for an invoice without a payment schedule)."""
+	invoices = sorted(set(invoices))
+	if not invoices:
+		return []
+	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
+	dunning = frappe.qb.DocType(DUNNING)
+	kind = frappe.qb.DocType(DUNNING_TYPE)
+	rows = (
+		frappe.qb.from_(payment)
+		.join(dunning)
+		.on(dunning.name == payment.parent)
+		.join(kind)
+		.on(kind.name == dunning.dunning_type)
+		.select(
+			dunning.name.as_("dunning"),
+			dunning.posting_date,
+			dunning.creation,
+			dunning.status,
+			dunning.payment_deadline,
+			dunning.dunning_fee,
+			dunning.dunning_amount,
+			dunning.conversion_rate,
+			dunning.without_charges,
+			dunning.customer_kind,
+			kind.dunning_level.as_("level"),
+			kind.payment_days,
+			dunning.interest_series,
+			dunning.applied_spread,
+			dunning.applied_flat_sum_basis,
+			payment.sales_invoice,
+			payment.payment_schedule,
+		)
+		.where(payment.parenttype == DUNNING)
+		.where(payment.sales_invoice.isin(invoices))
+		.where(dunning.docstatus == 1)
+		.where(dunning.name != exclude)
+		.where(kind.dunning_level > 0)
+		.run(as_dict=True)
+	)
+	for row in rows:
+		row.posting_date = getdate(row.posting_date)
+		row.deadline = (
+			getdate(row.payment_deadline)
+			if row.payment_deadline
+			else row.posting_date + timedelta(days=int(row.payment_days or 0))
+		)
+		row.row = row.payment_schedule or levels.WHOLE_INVOICE
+		row.level = int(row.level or 0)
+		row.fee = _decimal(flt(row.dunning_fee) * (flt(row.conversion_rate) or 1))
+	return sorted(rows, key=lambda item: (item.posting_date, str(item.creation), item.dunning))
+
+
+def _schedule_outstanding(invoice) -> dict[str, float]:
+	from erpnext.accounts.doctype.dunning.dunning import get_payment_schedule_outstanding
+
+	schedule = list(invoice.get("payment_schedule") or ())
+	return get_payment_schedule_outstanding(invoice, schedule, in_account_currency=True) if schedule else {}
+
+
+def claims_of(invoice, past: list) -> list[Claim]:
+	"""The claims of a submitted invoice with what is outstanding on each in the currency of its receivable account,
+	the level reached and its latest Dunning with that Dunning's status."""
+	outstanding = _schedule_outstanding(invoice)
+	rows = [
+		(
+			row.name,
+			getdate(row.due_date),
+			_decimal(outstanding.get(row.name, 0)),
+			row.get("mode_of_payment") or "",
+		)
+		for row in invoice.get("payment_schedule") or ()
+		if row.due_date
+	]
+	if not invoice.get("payment_schedule") and invoice.get("is_opening") == "Yes" and invoice.get("due_date"):
+		rows = [(levels.WHOLE_INVOICE, getdate(invoice.due_date), _decimal(invoice.outstanding_amount), "")]
+	found = []
+	for name, due, open_amount, mode in rows:
+		mine = [item for item in past if item.sales_invoice == invoice.name and item.row == name]
+		latest = mine[-1] if mine else None
+		found.append(
+			Claim(
+				name,
+				due,
+				open_amount,
+				mode,
+				max((item.level for item in mine), default=0),
+				latest.dunning if latest else "",
+				latest.posting_date if latest else None,
+				latest.status if latest else "",
+			)
+		)
+	return found
+
+
+def written_off(invoice: str) -> bool:
+	"""Whether a submitted Write Off Entry names the invoice."""
+	account = frappe.qb.DocType("Journal Entry Account")
+	entry = frappe.qb.DocType("Journal Entry")
+	return bool(
+		frappe.qb.from_(account)
+		.join(entry)
+		.on(entry.name == account.parent)
+		.select(account.name)
+		.where(account.reference_type == INVOICE)
+		.where(account.reference_name == invoice)
+		.where(entry.docstatus == 1)
+		.where(entry.voucher_type == "Write Off Entry")
+		.limit(1)
+		.run()
+	)
+
+
+def cases_of(
+	invoice, day: date, minimum: Decimal = Decimal(0), past: list | None = None
+) -> list[levels.Case]:
+	"""The cases of a submitted invoice on the day, held ones included."""
+	company_levels = levels_of(invoice.company)
+	past = history([invoice.name]) if past is None else past
+	kind = levels.kind_of(is_consumer(invoice.customer))
+	return levels.cases(
+		claims_of(invoice, past),
+		company_levels,
+		kind,
+		day,
+		written_off=written_off(invoice.name),
+		minimum=minimum,
+	)
+
+
+def _candidates(company: str, day: date) -> list[str]:
+	"""The submitted invoices of the company the user may read, no return, with an amount outstanding and a row of
+	their payment schedule due before the day, or opening invoices without a schedule due before the day."""
+	invoice = frappe.qb.DocType(INVOICE)
+	row = frappe.qb.DocType(SCHEDULE)
+	scheduled = (
+		frappe.qb.from_(row)
+		.join(invoice)
+		.on(invoice.name == row.parent)
+		.select(invoice.name)
+		.distinct()
+		.where(row.parenttype == INVOICE)
+		.where(invoice.company == company)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_return == 0)
+		.where(invoice.outstanding_amount > 0)
+		.where(row.due_date < day)
+		.run(pluck=True)
+	)
+	with_schedule = frappe.qb.from_(row).select(row.parent).where(row.parenttype == INVOICE)
+	opening = (
+		frappe.qb.from_(invoice)
+		.select(invoice.name)
+		.where(invoice.company == company)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_return == 0)
+		.where(invoice.is_opening == "Yes")
+		.where(invoice.outstanding_amount > 0)
+		.where(invoice.due_date < day)
+		.where(invoice.name.notin(with_schedule))
+		.run(pluck=True)
+	)
+	names = sorted(set(scheduled) | set(opening))
+	readable = (
+		set(frappe.get_list(INVOICE, filters={"name": ("in", names)}, pluck="name")) if names else set()
+	)
+	return [name for name in names if name in readable]
+
+
+def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool) -> dict:
+	return {
+		"sales_invoice": invoice.name,
+		"payment_schedules": [row for row in case.rows if row],
+		"customer": invoice.customer,
+		"customer_kind": levels.kind_of(consumer),
+		"customer_disabled": disabled,
+		"currency": invoice.get("party_account_currency") or invoice.currency,
+		"due_date": case.due_date,
+		"outstanding": case.outstanding,
+		"level_reached": case.reached,
+		"dunning_type": case.level.name,
+		"dunning_level": case.level.number,
+		"due_since": case.due_since,
+		"last_reminder": case.last_reminder or None,
+		"last_reminder_date": case.last_reminder_date,
+		"collected_by_sepa_direct_debit": any(direct_debit.is_debited(mode) for mode in case.modes),
+		"state": case.state,
+	}
+
+
+def due_reminders(
+	company: str, day: date | None = None, minimum: Decimal = MINIMUM, include_held: bool = False
+) -> list[dict]:
+	"""The cases due for a level on the day (default today) with at least `minimum` outstanding, per invoice and group
+	of rows; with include_held also those held back, with the state that says why."""
+	frappe.has_permission(DUNNING, "read", throw=True)
+	day = getdate(day) if day else getdate()
+	if not levels_of(company):
+		return []
+	names = _candidates(company, day)
+	past = history(names)
+	found = []
+	for name in names:
+		invoice = frappe.get_doc(INVOICE, name)
+		customer = frappe.db.get_value("Customer", invoice.customer, ["consumer", "disabled"], as_dict=True)
+		for case in cases_of(invoice, day, Decimal(str(minimum)), past):
+			if case.state == levels.DUE or include_held:
+				found.append(_case_dict(invoice, case, bool(customer.consumer), bool(customer.disabled)))
+	return found
+
+
+def _use_type(dunning, name: str) -> None:
+	"""Gives the Dunning the Dunning Type as ERPNext gives it the default type: its rate, fee, income account, cost
+	center and letter text."""
+	kind = frappe.get_doc(DUNNING_TYPE, name)
+	dunning.dunning_type = kind.name
+	dunning.rate_of_interest = kind.rate_of_interest
+	dunning.dunning_fee = flt(kind.dunning_fee) / (flt(dunning.conversion_rate) or 1)
+	dunning.income_account = kind.income_account
+	dunning.cost_center = kind.cost_center
+	dunning.get_dunning_letter_text()
+
+
+def _check_level(dunning_type: str, company: str, customer: str) -> dict:
+	level = level_of(dunning_type)
+	if not level:
+		refuse(levels.NO_LEVEL_CODE, levels.NO_LEVEL, dunning_type)
+	if level["company"] != company:
+		refuse(levels.OTHER_COMPANY_CODE, levels.OTHER_COMPANY, dunning_type, level["company"], company)
+	kind = levels.kind_of(is_consumer(customer))
+	if not levels.fits(Level(dunning_type, level["dunning_level"], level["customer_kind"]), kind):
+		refuse(levels.WRONG_KIND_CODE, levels.OTHER_KIND, dunning_type, _(level["customer_kind"]), customer)
+	return level
+
+
+def _existing(sales_invoice: str, rows: list[str], dunning_type: str) -> list[frappe._dict]:
+	"""The Dunnings not cancelled of the type for exactly these rows of the invoice, or for any of its rows where none
+	are named, with their date and state, the oldest first."""
+	found = []
+	for row in frappe.get_all(
+		DUNNING,
+		filters={"dunning_type": dunning_type, "docstatus": ("<", 2)},
+		fields=["name", "posting_date", "docstatus"],
+		order_by="creation asc",
+	):
+		named = frappe.get_all(
+			OVERDUE_PAYMENT,
+			filters={"parent": row.name, "parenttype": DUNNING},
+			fields=["sales_invoice", "payment_schedule"],
+		)
+		if {item.sales_invoice for item in named} != {sales_invoice}:
+			continue
+		if not rows or sorted(item.payment_schedule or levels.WHOLE_INVOICE for item in named) == sorted(
+			rows
+		):
+			found.append(
+				frappe._dict(name=row.name, posting_date=getdate(row.posting_date), docstatus=row.docstatus)
+			)
+	return found
+
+
+def _build(sales_invoice: str, rows: list[str], dunning_type: str, day: date):
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+	dunning = create_dunning(sales_invoice, args={"filtered_children": rows} if rows else None)
+	dunning.posting_date = day
+	_use_type(dunning, dunning_type)
+	return dunning
+
+
+def _due_case(
+	sales_invoice: str,
+	rows: list[str],
+	dunning_type: str,
+	day: date,
+	expected_outstanding=None,
+	expected_level_reached=None,
+):
+	"""The case of the rows due on the day for the Dunning Type, or a refusal with its code. Where no rows are named,
+	the case of the invoice due for the Dunning Type."""
+	invoice = frappe.get_doc(INVOICE, sales_invoice)
+	_check_level(dunning_type, invoice.company, invoice.customer)
+	cases = [case for case in cases_of(invoice, day) if case.state == levels.DUE]
+	if rows:
+		case = next((case for case in cases if sorted(case.rows) == sorted(rows)), None)
+	else:
+		case = next((case for case in cases if case.level.name == dunning_type), cases[0] if cases else None)
+	if case is None:
+		refuse(levels.ROWS_CODE, levels.ROWS_DIFFER, ", ".join(rows) or sales_invoice, sales_invoice, day)
+	if case.level.name != dunning_type:
+		refuse(levels.NOT_DUE_CODE, levels.NOT_DUE, dunning_type, sales_invoice, day)
+	if expected_outstanding is not None and case.outstanding != Decimal(str(expected_outstanding)):
+		refuse(
+			levels.OUTSTANDING_CODE,
+			levels.OUTSTANDING_CHANGED,
+			sales_invoice,
+			case.outstanding,
+			expected_outstanding,
+		)
+	if expected_level_reached is not None and case.reached != int(expected_level_reached):
+		refuse(
+			levels.LEVEL_CHANGED_CODE,
+			levels.LEVEL_CHANGED,
+			sales_invoice,
+			case.reached,
+			expected_level_reached,
+		)
+	return case
+
+
+def make_dunning(
+	sales_invoice: str,
+	payment_schedules: list[str],
+	dunning_type: str,
+	posting_date: date | None = None,
+	submit: bool = False,
+	expected_outstanding: Decimal | None = None,
+	expected_level_reached: int | None = None,
+) -> str:
+	"""Makes the Dunning of the rows at the level due for them, with ERPNext and the Dunning Type; its charges follow
+	from the level when it is validated. The invoice is locked; the level must be the next one due for exactly these
+	rows on the day, which is not after today, and what is outstanding and the level reached must be as expected
+	where given. A second call for the same case and day returns the Dunning the first made; a draft of it is checked
+	again, validated anew and submitted where asked, and a draft of the case of another day is refused. Refusals are
+	DunningRefused with a stable code."""
+	frappe.has_permission(DUNNING, "create", throw=True)
+	if submit:
+		frappe.has_permission(DUNNING, "submit", throw=True)
+	day = getdate(posting_date) if posting_date else getdate()
+	if day > getdate():
+		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
+	frappe.db.get_value(INVOICE, sales_invoice, "name", for_update=True)
+	rows = [row for row in payment_schedules or () if row]
+	for found in _existing(sales_invoice, rows, dunning_type):
+		if found.posting_date == day and found.docstatus == 1:
+			return found.name
+		if found.docstatus == 0 and found.posting_date != day:
+			refuse(levels.DRAFT_CODE, levels.DRAFT_EXISTS, found.name, found.posting_date)
+		if found.docstatus == 0:
+			_due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
+			draft = frappe.get_doc(DUNNING, found.name)
+			draft.save()
+			if submit:
+				draft.submit()
+			return draft.name
+	case = _due_case(sales_invoice, rows, dunning_type, day, expected_outstanding, expected_level_reached)
+	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
+	dunning.insert()
+	if submit:
+		dunning.submit()
+	return dunning.name
+
+
+def preview_dunning(
+	sales_invoice: str, payment_schedules: list[str], dunning_type: str, posting_date: date | None = None
+) -> dict:
+	"""What the Dunning of the case would claim, without inserting anything: flat sum, interest per period, totals,
+	deadline and why interest cannot be computed, in the currency of the Dunning."""
+	frappe.has_permission(INVOICE, "read", sales_invoice, throw=True)
+	day = getdate(posting_date) if posting_date else getdate()
+	rows = [row for row in payment_schedules or () if row]
+	case = _due_case(sales_invoice, rows, dunning_type, day)
+	dunning = _build(sales_invoice, [row for row in case.rows if row], dunning_type, day)
+	dunning.run_method("validate")
+	return {
+		"currency": dunning.currency,
+		"flat_sum": _decimal(dunning.dunning_fee),
+		"total_interest": _decimal(dunning.total_interest),
+		"dunning_amount": _decimal(dunning.dunning_amount),
+		"grand_total": _decimal(dunning.grand_total),
+		"payment_deadline": getdate(dunning.payment_deadline) if dunning.payment_deadline else None,
+		"interest_problem": dunning.interest_problem or None,
+		"charges_note": dunning.charges_note or None,
+		"periods": [
+			{
+				key: row.get(key)
+				for key in (
+					"sales_invoice",
+					"payment_schedule",
+					"from_date",
+					"to_date",
+					"days",
+					"outstanding",
+					"reference_rate",
+					"spread",
+					"rate",
+					"amount",
+					"carried_from",
+				)
+			}
+			for row in dunning.interest_periods
+		],
+	}
+
+
+def consumer_notice(sales_invoice: str) -> bool:
+	"""Whether an app says the invoice pointed a consumer to default 30 days after due date and receipt."""
+	return any(frappe.get_attr(path)(sales_invoice) for path in frappe.get_hooks(NOTICE_HOOK))
+
+
+def _row_amounts(invoice) -> list[tuple[str, Decimal]]:
+	"""The rows of the invoice with their amounts in the currency of the Dunning, in the order ERPNext pays them."""
+	if invoice.get("payment_schedule"):
+		return [
+			(row.name, _decimal(row.payment_amount))
+			for row in sorted(invoice.payment_schedule, key=lambda row: row.idx)
+		]
+	return [(levels.WHOLE_INVOICE, _decimal(invoice.rounded_total or invoice.grand_total))]
+
+
+def _entries(invoice) -> list[tuple[date | None, Decimal]]:
+	"""What lowers or raises the invoice, from the payment ledger, in the currency of its receivable account: a
+	payment lowers it from its day; a credit note or return lowers it from the start (no interest on a part credited
+	later); a debit note or a reversing entry raises it from its day."""
+	ledger = frappe.qb.DocType("Payment Ledger Entry")
+	rows = (
+		frappe.qb.from_(ledger)
+		.select(ledger.posting_date, ledger.amount_in_account_currency, ledger.voucher_type)
+		.where(ledger.against_voucher_type == INVOICE)
+		.where(ledger.against_voucher_no == invoice.name)
+		.where(ledger.voucher_no != invoice.name)
+		.where(ledger.delinked == 0)
+		.run()
+	)
+	found = []
+	for day, amount, voucher_type in rows:
+		value = -_decimal(amount)
+		found.append((None if voucher_type == INVOICE and value > 0 else getdate(day), value))
+	return found
+
+
+def timelines(invoice) -> dict[str, list]:
+	"""The balance of each row of the invoice over time, where the invoice is in the currency of its receivable
+	account; empty otherwise."""
+	if (invoice.get("party_account_currency") or invoice.currency) != invoice.currency:
+		return {}
+	return levels.balances(_row_amounts(invoice), _entries(invoice))
+
+
+def _flat_sum(doc, level: dict, past: list, consumer: bool, defaulted: dict) -> Decimal:
+	"""The flat sum of the Dunning in the currency of the company, once per invoice or once per instalment; none for
+	rows whose charges an earlier Dunning waived."""
+	from erpnext.accounts.doctype.dunning.dunning import get_paid_dunning_amounts
+
+	paid = get_paid_dunning_amounts({item.dunning for item in past}) if past else {}
+	per_instalment = level["flat_sum_basis"] == levels.PER_INSTALMENT
+	total = Decimal(0)
+	for (invoice, row), in_default in defaulted.items():
+		rows = (
+			{row}
+			if per_instalment
+			else {
+				item.payment_schedule or levels.WHOLE_INVOICE
+				for item in doc.overdue_payments
+				if item.sales_invoice == invoice
+			}
+		)
+		earlier = [item for item in past if item.sales_invoice == invoice]
+		mine = {item.dunning: item for item in earlier if item.row in rows}
+		others = (
+			{} if per_instalment else {item.dunning: item for item in earlier if item.dunning not in mine}
+		)
+		if any(item.without_charges for item in mine.values()):
+			continue
+		charged = [item for item in mine.values() if item.fee > 0]
+		total += claim.flat_sum(
+			level["dunning_fee"],
+			max((item.fee for item in charged), default=Decimal(0)),
+			sum((_decimal(paid.get(item.dunning, 0)) for item in charged), Decimal(0)),
+			max((item.fee for item in others.values()), default=Decimal(0)),
+			consumer=consumer,
+			defaulted=in_default,
+		)
+	return total
+
+
+def _groups(doc, level: dict, starts: dict, posting: date) -> dict:
+	"""Whether each invoice (or each instalment, per the level) of the Dunning is in default on its date."""
+	per_instalment = level["flat_sum_basis"] == levels.PER_INSTALMENT
+	found: dict = {}
+	for row in doc.overdue_payments:
+		key = (
+			(row.sales_invoice, row.payment_schedule or levels.WHOLE_INVOICE)
+			if per_instalment
+			else (
+				row.sales_invoice,
+				"",
+			)
+		)
+		found[key] = found.get(key, False) or claim.in_default(starts.get(row.name), posting)
+	return found
+
+
+def _interest_of_row(
+	row, series: str, spread: Decimal, first: date, posting: date, timeline
+) -> tuple[list, str, str]:
+	"""The interest periods of a row by balance and reference rate, the problem that keeps them from being known, and a
+	note where the reconstructed balance does not explain what is outstanding now: then the lower of the two runs for
+	the whole period."""
+	key = row.payment_schedule or levels.WHOLE_INVOICE
+	line = timeline.get(key)
+	outstanding = _decimal(row.outstanding)
+	note = ""
+	if line and abs(line[-1][1] - outstanding) <= Decimal("0.01"):
+		segments = levels.balance_segments(line, first, posting)
+	else:
+		lower = min(line[-1][1], outstanding) if line else outstanding
+		segments = [(first, posting, lower)] if lower > 0 else []
+		if line:
+			note = _(levels.BALANCE_FALLBACK).format(row.idx, lower)
+	found = []
+	for start, end, balance in segments:
+		periods = reference_rates.default_interest(balance, start, end, series, spread)
+		if periods is None:
+			return [], _(levels.RATE_UNKNOWN).format(row.idx, series, start, end), note
+		found += [(balance, period) for period in periods]
+	return found, "", note
+
+
+def _booked_after(invoice: str, day: date) -> date | None:
+	"""The latest day after `day` with an entry on the invoice in the payment ledger, if any."""
+	ledger = frappe.qb.DocType("Payment Ledger Entry")
+	found = (
+		frappe.qb.from_(ledger)
+		.select(ledger.posting_date)
+		.where(ledger.against_voucher_type == INVOICE)
+		.where(ledger.against_voucher_no == invoice)
+		.where(ledger.voucher_no != invoice)
+		.where(ledger.delinked == 0)
+		.where(ledger.posting_date > day)
+		.orderby(ledger.posting_date, order=frappe.qb.desc)
+		.limit(1)
+		.run(pluck=True)
+	)
+	return getdate(found[0]) if found else None
+
+
+def _credited_since(invoice: str, day: date) -> bool:
+	"""Whether a credit note or return against the invoice is dated after the day."""
+	ledger = frappe.qb.DocType("Payment Ledger Entry")
+	return bool(
+		frappe.qb.from_(ledger)
+		.select(ledger.name)
+		.where(ledger.against_voucher_type == INVOICE)
+		.where(ledger.against_voucher_no == invoice)
+		.where(ledger.voucher_no != invoice)
+		.where(ledger.voucher_type == INVOICE)
+		.where(ledger.delinked == 0)
+		.where(ledger.posting_date > day)
+		.limit(1)
+		.run()
+	)
+
+
+def _rates_corrected(dunning: str) -> bool:
+	"""Whether a reference rate an earlier Dunning computed with differs from what its series says now."""
+	series = frappe.db.get_value(
+		DUNNING_TYPE, frappe.db.get_value(DUNNING, dunning, "dunning_type"), "reference_interest_rate"
+	)
+	if not series:
+		return False
+	values = reference_rates.stored(series)
+	for period in frappe.get_all(
+		"Dunning Interest Period",
+		filters={"parent": dunning, "parenttype": DUNNING, "carried_from": ("is", "not set")},
+		fields=["from_date", "reference_rate"],
+	):
+		now = rates.rate_on(values, getdate(period.from_date))
+		if now is None or abs(now - _decimal(period.reference_rate)) > Decimal("0.0001"):
+			return True
+	return False
+
+
+def _not_carried(item, level: dict, spread: Decimal, kind: str, consumer: bool) -> str:
+	"""Why the charges of an earlier Dunning may not be carried forward, or "": the legal basis compared is the one the
+	earlier Dunning recorded when it was computed, not its Dunning Type as it is today."""
+	if item.status == "Resolved":
+		return levels.REASON_RESOLVED
+	if item.without_charges:
+		return levels.REASON_WAIVED
+	if consumer:
+		return levels.REASON_CONSUMER
+	if (item.customer_kind or "") != kind:
+		return levels.REASON_KIND
+	basis = (item.interest_series or None, _decimal(item.applied_spread), item.applied_flat_sum_basis or "")
+	if basis != (level["reference_interest_rate"], spread, level["flat_sum_basis"]):
+		return levels.REASON_BASIS
+	if _credited_since(item.sales_invoice, item.posting_date):
+		return levels.REASON_CREDIT
+	if _rates_corrected(item.dunning):
+		return levels.REASON_RATE
+	return ""
+
+
+def _carry_forward(
+	doc, past: list, precision, level: dict, spread: Decimal, kind: str, consumer: bool
+) -> list[str]:
+	"""A Dunning never claims less than what is unpaid of the charges of an earlier Dunning of the same rows, so that
+	paying it settles that one too: the difference is carried forward as a period of its own on the last row, but only
+	where those charges are still owed on the same footing (same customer kind and legal basis, not resolved, waived or
+	credited since, rates not corrected, never towards a consumer). Otherwise the Dunning stands on its own, and a note
+	names the earlier Dunning, which the table charges_not_carried keeps with the code of the reason. Returns the
+	notes."""
+	from erpnext.accounts.doctype.dunning.dunning import get_paid_dunning_amounts
+
+	mine = {(row.sales_invoice, row.payment_schedule or levels.WHOLE_INVOICE) for row in doc.overdue_payments}
+	earlier: dict[str, set] = {}
+	amounts: dict[str, frappe._dict] = {}
+	for item in past:
+		earlier.setdefault(item.dunning, set()).add((item.sales_invoice, item.row))
+		amounts[item.dunning] = item
+	paid = get_paid_dunning_amounts(set(earlier)) if earlier else {}
+	unpaid = {
+		name: flt(amounts[name].dunning_amount)
+		- flt(paid.get(name, 0)) / (flt(amounts[name].conversion_rate) or 1)
+		for name, rows in earlier.items()
+		if rows <= mine
+	}
+	doc.validate_totals()
+	notes, carried = [], (0, None)
+	for name, amount in sorted(unpaid.items(), key=lambda item: -item[1]):
+		if flt(amount - flt(doc.dunning_amount), precision) <= 0:
+			continue
+		reason = _not_carried(amounts[name], level, spread, kind, consumer)
+		if reason:
+			notes.append(_(levels.NOT_CARRIED).format(name, _(reason)))
+			doc.append(NOT_CARRIED_TABLE, {"dunning": name, "reason": levels.REASON_CODES[reason]})
+		elif not carried[1]:
+			carried = (amount, name)
+	missing = flt(carried[0] - flt(doc.dunning_amount), precision)
+	if carried[1] and missing > 0 and doc.overdue_payments:
+		last = doc.overdue_payments[-1]
+		day = amounts[carried[1]].posting_date
+		doc.append(
+			"interest_periods",
+			{
+				"sales_invoice": last.sales_invoice,
+				"payment_schedule": last.payment_schedule,
+				"from_date": day,
+				"to_date": day,
+				"days": 0,
+				"outstanding": last.outstanding,
+				"amount": missing,
+				"carried_from": carried[1],
+			},
+		)
+		last.interest = flt(flt(last.interest) + missing, precision)
+		doc.validate_totals()
+	return notes
+
+
+def _consumer_spread(series: str | None, spread: Decimal, consumer: bool) -> Decimal:
+	"""The spread a Dunning computes: towards a consumer never more than the highest consumer spread of the series."""
+	if not consumer or not series:
+		return spread
+	limit = frappe.db.get_value(reference_rates.DOCTYPE, series, "consumer_spread_limit")
+	return min(spread, _decimal(limit)) if flt(limit) else spread
+
+
+def charge(doc, method: str | None = None) -> None:
+	"""The hook on the validation of a Dunning: for a Dunning whose type has a level, the level must fit the customer
+	and the Dunning comes after every earlier one of its rows; each row carries interest from the start of default of
+	the level by balance, never before ERPNext's interest_from nor before the day after a waived earlier Dunning, split
+	at every change of the reference rate and stored in interest_periods, rounded so that the periods add up to the
+	row, towards a consumer at no more than the consumer spread of the series; the fee is the flat sum as the level
+	says; unpaid charges of an earlier Dunning are carried forward where they are still owed on the same footing; the
+	deadline follows. A waiver on the Dunning sets interest and fee to nothing."""
+	level = level_of(doc.get("dunning_type"))
+	if not level:
+		return
+	_check_level(level["dunning_type"], doc.company, doc.customer)
+	consumer = is_consumer(doc.customer)
+	kind = levels.kind_of(consumer)
+	posting = getdate(doc.posting_date)
+	invoices = {row.sales_invoice for row in doc.overdue_payments if row.sales_invoice}
+	keys = {(row.sales_invoice, row.payment_schedule or levels.WHOLE_INVOICE) for row in doc.overdue_payments}
+	past = history(invoices, exclude=doc.name or "")
+	later = [item for item in past if (item.sales_invoice, item.row) in keys and item.posting_date > posting]
+	if later:
+		refuse(levels.DATE_CODE, levels.DATE_BEFORE, posting, later[0].dunning, later[0].posting_date)
+	past = [item for item in past if item.posting_date <= posting]
+	for name in sorted(invoices):
+		booked = _booked_after(name, posting)
+		if booked:
+			refuse(levels.BOOKED_AFTER_CODE, levels.BOOKED_AFTER, name, posting, booked)
+	try:
+		rule = claim.rule_named(reference_rates.rules(), level["interest_start"])
+	except ValueError:
+		refuse(levels.UNKNOWN_RULE_CODE, levels.UNKNOWN_RULE, level["interest_start"], level["dunning_type"])
+	deadline = levels.payment_deadline(posting, level["payment_days"])
+	render = str(getdate(doc.payment_deadline) if doc.get("payment_deadline") else None) != str(deadline)
+	doc.payment_deadline = deadline
+	doc.customer_kind = kind
+	series = level["reference_interest_rate"]
+	spread = _consumer_spread(series, level["interest_spread"], consumer)
+	doc.interest_series = series
+	doc.applied_spread = float(spread)
+	doc.applied_flat_sum_basis = level["flat_sum_basis"]
+	doc.set("interest_periods", [])
+	doc.interest_problem = None
+	doc.charges_note = None
+	doc.set(NOT_CARRIED_TABLE, [])
+	precision = doc.overdue_payments[0].precision("interest") if doc.overdue_payments else 2
+	if doc.get("without_charges"):
+		if not (doc.get("waiver_reason") or "").strip():
+			frappe.throw(_(levels.WAIVER_REASON))
+		for row in doc.overdue_payments:
+			row.interest = 0
+		doc.dunning_fee = 0
+		doc.rate_of_interest = 0
+		doc.validate_totals()
+		if render:
+			doc.get_dunning_letter_text()
+		return
+	documents = {name: frappe.get_doc(INVOICE, name) for name in invoices}
+	notices = {name: consumer and consumer_notice(name) for name in invoices}
+	starts: dict = {}
+	problems, notes = [], []
+	last_rate = Decimal(0)
+	for row in doc.overdue_payments:
+		invoice = documents[row.sales_invoice]
+		key = row.payment_schedule or levels.WHOLE_INVOICE
+		mine = [item for item in past if item.sales_invoice == row.sales_invoice and item.row == key]
+		reminders = [Reminder(item.posting_date, item.deadline) for item in mine]
+		due = getdate(row.due_date)
+		start = claim.default_start(
+			rule, due, getdate(invoice.posting_date), consumer, notices[row.sales_invoice], reminders
+		)
+		starts[row.name] = start
+		first = levels.first_interest_day(start, getdate(row.interest_from or row.due_date))
+		waived = [item.posting_date for item in mine if item.without_charges]
+		if first and waived:
+			first = max(first, max(waived) + timedelta(days=1))
+		periods = []
+		if series and first and first <= posting:
+			periods, problem, note = _interest_of_row(row, series, spread, first, posting, timelines(invoice))
+			problems += [problem] if problem else []
+			notes += [note] if note else []
+		amounts = levels.rounded([period.amount for _balance, period in periods], precision or 2)
+		for (balance, period), amount in zip(periods, amounts, strict=True):
+			doc.append(
+				"interest_periods",
+				{
+					"sales_invoice": row.sales_invoice,
+					"payment_schedule": row.payment_schedule,
+					"from_date": period.from_date,
+					"to_date": period.to_date,
+					"days": period.days,
+					"outstanding": float(balance),
+					"reference_rate": float(period.reference_rate),
+					"spread": float(period.spread),
+					"rate": float(period.rate),
+					"amount": float(amount),
+				},
+			)
+			last_rate = period.rate
+		row.interest_from = first - timedelta(days=1) if first and first <= posting else posting
+		row.interest = float(sum(amounts, Decimal(0)))
+	doc.rate_of_interest = float(last_rate)
+	fee = _flat_sum(doc, level, past, consumer, _groups(doc, level, starts, posting))
+	doc.dunning_fee = flt(float(fee) / (flt(doc.conversion_rate) or 1), doc.precision("dunning_fee"))
+	doc.interest_problem = "\n".join(problems) or None
+	notes += _carry_forward(doc, past, precision, level, spread, kind, consumer)
+	doc.charges_note = "\n".join(notes) or None
+	doc.validate_totals()
+	if render:
+		doc.get_dunning_letter_text()
+
+
+def before_submit(doc, method: str | None = None) -> None:
+	"""A Dunning whose interest cannot be computed is not submitted; the refusal carries the code rate_unknown."""
+	if level_of(doc.get("dunning_type")) and doc.get("interest_problem"):
+		refuse(levels.RATE_UNKNOWN_CODE, levels.NOT_SUBMITTABLE, doc.interest_problem)
+
+
+def validate_type(doc, method: str | None = None) -> None:
+	"""A level keeps the rules of a set of levels: it waits at least one day longer than the level before it gives to
+	pay, and the level after it does the same; a level for all or for consumers uses a series with a highest consumer
+	spread and carries no more than it; each action names a channel an app declares, or none."""
+	if not doc.get("dunning_level"):
+		return
+	this = Level(
+		doc.name or "",
+		int(doc.dunning_level),
+		doc.customer_kind or levels.ALL,
+		int(doc.wait_days or 0),
+		int(doc.payment_days or 0),
+	)
+	others = [level for level in levels_of(doc.company) if level.name != doc.name]
+	for level, before in levels.short_waits([this, *others]):
+		if this in (level, before):
+			frappe.throw(
+				_(levels.WAIT_TOO_SHORT).format(level.number, before.payment_days + 1, before.number)
+			)
+	if this.customer_kind in (levels.ALL, levels.CONSUMER) and doc.get("reference_interest_rate"):
+		limit = frappe.db.get_value(
+			reference_rates.DOCTYPE, doc.reference_interest_rate, "consumer_spread_limit"
+		)
+		if not flt(limit):
+			frappe.throw(_(levels.NO_CONSUMER_LIMIT).format(doc.reference_interest_rate))
+		if _decimal(doc.interest_spread) > _decimal(limit):
+			frappe.throw(_(levels.SPREAD_TOO_HIGH).format(limit, doc.reference_interest_rate))
+	channels = set(frappe.get_hooks(CHANNEL_HOOK))
+	for row in doc.get("dunning_actions") or ():
+		if row.channel and row.channel not in channels:
+			frappe.throw(_(levels.UNKNOWN_CHANNEL).format(row.idx, row.channel))
+
+
+def consumers_set_by_a_person() -> set[str]:
+	"""The customers whose mark Consumer a person has changed: the field Consumer Set by Hand says so for every change
+	saved since the app has it, and a Version of the customer that names the field for one saved before."""
+	return set(frappe.get_all("Customer", filters={"consumer_set_by_hand": 1}, pluck="name")) | set(
+		frappe.get_all(
+			"Version", filters={"ref_doctype": "Customer", "data": ("like", '%"consumer"%')}, pluck="docname"
+		)
+	)
+
+
+def individuals_not_marked() -> list[str]:
+	"""The customers of type Individual not marked as consumers whose mark no person has changed."""
+	by_person = consumers_set_by_a_person()
+	return [
+		name
+		for name in frappe.get_all(
+			"Customer", filters={"customer_type": "Individual", "consumer": 0}, pluck="name", order_by="name"
+		)
+		if name not in by_person
+	]
+
+
+def mark_individuals_as_consumers() -> list[str]:
+	"""Marks as consumers the customers of type Individual that are not and whose mark no person has changed, without a
+	Version of its own, so that running it again changes nothing. Returns them."""
+	names = individuals_not_marked()
+	for name in names:
+		frappe.db.set_value("Customer", name, "consumer", 1, update_modified=False)
+	return names
+
+
+def _rows(doc) -> set[tuple[str, str]]:
+	return {(row.sales_invoice, row.payment_schedule or levels.WHOLE_INVOICE) for row in doc.overdue_payments}
+
+
+FOLLOWING = "forderungsbote_following_dunning_status"
+RESOLVED = "Resolved"
+UNRESOLVED = "Unresolved"
+
+
+def _levelled(doc) -> bool:
+	return doc.docstatus == 1 and bool(level_of(doc.get("dunning_type")))
+
+
+def _settled(doc, seen: frozenset = frozenset()) -> bool:
+	"""Whether a levelled Dunning is Resolved with its rows paid and its charges paid, waived, or settled through the
+	successor that superseded it."""
+	if doc.status != RESOLVED or doc.get_unpaid_overdue_payments():
+		return False
+	if doc.get_unpaid_base_dunning_amount(ignore_successors=True) <= 0:
+		return True
+	if not doc.superseded_by or doc.superseded_by in seen:
+		return False
+	successor = frappe.get_doc(DUNNING, doc.superseded_by)
+	return _levelled(successor) and _settled(successor, seen | {doc.name})
+
+
+def _related(doc, later: bool) -> list:
+	"""The other submitted levelled Dunnings of the invoices of the Dunning that come after it (later) or before it, by
+	date and then by when they were made, whose rows include its rows (later) or lie within them; the nearest first."""
+	rows = _rows(doc)
+	mine = (getdate(doc.posting_date), str(doc.creation))
+	grouped: dict[str, set] = {}
+	order: dict[str, tuple] = {}
+	for item in history({invoice for invoice, _row in rows}, exclude=doc.name):
+		grouped.setdefault(item.dunning, set()).add((item.sales_invoice, item.row))
+		order[item.dunning] = (item.posting_date, str(item.creation))
+	found = []
+	for name, their in grouped.items():
+		if (later and order[name] > mine and rows <= their) or (
+			not later and order[name] < mine and their <= rows
+		):
+			found.append(name)
+	return sorted(found, key=lambda name: order[name], reverse=not later)
+
+
+def _supersedes(later, earlier) -> bool:
+	"""Whether a settled later Dunning that covers the rows of an earlier one settles it too: where the later one is a
+	waiver, where it recorded for the earlier one a reason why those charges are not owed any more (a consumer, a
+	changed customer kind, a credit note or a corrected rate since), or where its charges are at least what is unpaid of
+	the earlier one's. Another legal basis of the later level is no such reason."""
+	if later.get("without_charges"):
+		return True
+	if any(
+		row.dunning == earlier.name and row.reason in levels.NOT_OWED
+		for row in later.get(NOT_CARRIED_TABLE) or ()
+	):
+		return True
+	unpaid = earlier.get_unpaid_base_dunning_amount(ignore_successors=True)
+	return flt(later.base_dunning_amount, 2) >= flt(unpaid, 2)
+
+
+def _settled_successor(doc) -> str | None:
+	"""A later levelled Dunning covering the rows of this one that is settled and settles it, the nearest first."""
+	for name in _related(doc, later=True):
+		later = frappe.get_doc(DUNNING, name)
+		if _settled(later) and _supersedes(later, doc):
+			return name
+	return None
+
+
+def _reopen(doc) -> None:
+	"""A Dunning whose successor is no longer settled: superseded by another settled one, or open again where its rows
+	or charges are unpaid."""
+	successor = _settled_successor(doc)
+	if successor:
+		doc.db_set({"status": RESOLVED, "superseded_by": successor}, notify=True)
+		return
+	still_open = (
+		bool(doc.get_unpaid_overdue_payments())
+		or doc.get_unpaid_base_dunning_amount(ignore_successors=True) > 0
+	)
+	doc.db_set({"status": UNRESOLVED if still_open else RESOLVED, "superseded_by": None}, notify=True)
+
+
+def follow_status(doc, method: str | None = None) -> None:
+	"""The hook on every change of a Dunning, which ERPNext's status updates reach through db_set from every path
+	(payment, journal entry, reconciliation, unreconciliation, credit note, cancellation). For a levelled Dunning:
+	once it is settled, every earlier levelled Dunning whose rows it covers and that it settles (_supersedes) is resolved
+	and superseded by it; when it stops being settled or
+	is cancelled, those it superseded are opened again unless another settled successor covers them; and when ERPNext
+	sets an earlier one back to Unresolved while a settled successor covers it, it is resolved again. A Dunning resolved
+	by hand (Resolved without a successor while something is unpaid) is never changed, nor does it settle others."""
+	if frappe.flags.get(FOLLOWING) or not level_of(doc.get("dunning_type")) or doc.docstatus == 0:
+		return
+	frappe.flags[FOLLOWING] = True
+	try:
+		if doc.docstatus == 1 and _settled(doc):
+			for name in _related(doc, later=False):
+				earlier = frappe.get_doc(DUNNING, name)
+				if earlier.status != RESOLVED and _supersedes(doc, earlier):
+					earlier.db_set({"status": RESOLVED, "superseded_by": doc.name}, notify=True)
+			return
+		for name in frappe.get_all(
+			DUNNING, filters={"superseded_by": doc.name, "docstatus": 1}, pluck="name"
+		):
+			_reopen(frappe.get_doc(DUNNING, name))
+		if doc.docstatus == 1 and doc.status == UNRESOLVED:
+			successor = _settled_successor(doc)
+			if successor:
+				doc.db_set({"status": RESOLVED, "superseded_by": successor}, notify=True)
+	finally:
+		frappe.flags[FOLLOWING] = False
+
+
+def note_consumer_by_hand(doc, method: str | None = None) -> None:
+	"""A person saving a customer with a changed mark Consumer has decided it for good."""
+	if not doc.is_new() and doc.has_value_changed("consumer"):
+		doc.consumer_set_by_hand = 1
+
+
+def set_consumer(doc, method: str | None = None) -> None:
+	"""A new customer whose customer type is Individual is a consumer until someone says otherwise."""
+	if not doc.get("consumer") and doc.get("customer_type") == "Individual":
+		doc.consumer = 1
+
+
+def dunning_actions(dunning: str) -> list[dict]:
+	"""The actions of the level of the Dunning in their order; the default print format of Dunning where an action
+	names none."""
+	frappe.has_permission(DUNNING, "read", dunning, throw=True)
+	dunning_type = frappe.db.get_value(DUNNING, dunning, "dunning_type")
+	if not level_of(dunning_type):
+		return []
+	default_format = frappe.get_meta(DUNNING).default_print_format or "Standard"
+	return [
+		{
+			"action": row.action,
+			"channel": row.channel or None,
+			"print_format": row.print_format or default_format,
+			"execution": row.execution or levels.BY_CONFIRMATION,
+		}
+		for row in frappe.get_all(
+			ACTION,
+			filters={"parenttype": DUNNING_TYPE, "parent": dunning_type, "parentfield": "dunning_actions"},
+			fields=["action", "channel", "print_format", "execution"],
+			order_by="idx asc",
+		)
+	]
+
+
+def payment_deadline(dunning: str) -> date | None:
+	"""The deadline the Dunning stores, set from the days to pay of its level when it is validated."""
+	frappe.has_permission(DUNNING, "read", dunning, throw=True)
+	found = frappe.db.get_value(DUNNING, dunning, ["payment_deadline", "dunning_type"], as_dict=True)
+	if not found or not level_of(found.dunning_type) or not found.payment_deadline:
+		return None
+	return getdate(found.payment_deadline)
+
+
+def dunning_level(dunning_type: str) -> dict | None:
+	if dunning_type and frappe.db.exists(DUNNING_TYPE, dunning_type):
+		frappe.has_permission(DUNNING_TYPE, "read", dunning_type, throw=True)
+	return level_of(dunning_type)
+
+
+@frappe.whitelist()
+def warnings_of_level(dunning_type: str) -> list[str]:
+	"""The warnings of the reference rate of a level, for the forms of Dunning Type and Dunning."""
+	frappe.has_permission(DUNNING_TYPE, "read", dunning_type, throw=True)
+	level = level_of(dunning_type)
+	if not level or not level["reference_interest_rate"]:
+		return []
+	return reference_rates.warnings(level["reference_interest_rate"])
+
+
+@frappe.whitelist()
+def dispatch_channels() -> list[str]:
+	return sorted(set(frappe.get_hooks(CHANNEL_HOOK)))
+
+
+def _print_levels(company: str) -> dict[int, frappe._dict]:
+	"""The days to pay and texts the print app kept for the levels of the company, where its table exists."""
+	if not frappe.db.table_exists(PRINT_LEVELS):
+		return {}
+	table = frappe.qb.DocType(PRINT_LEVELS)
+	rows = (
+		frappe.qb.from_(table)
+		.select(table.level, table.days_to_pay, table.text)
+		.where(table.parent == company)
+		.run(as_dict=True)
+	)
+	return {int(row.level): row for row in rows if row.level}
+
+
+def _preset_values(preset, kept: frappe._dict | None, next_wait: int | None) -> dict:
+	from forderungsbote.presets.germany import DEADLINE
+
+	payment_days = preset.payment_days
+	texts = [
+		{
+			"language": text.language,
+			"is_default_language": 1 if index == 0 else 0,
+			"body_text": text.body,
+			"closing_text": text.closing,
+		}
+		for index, text in enumerate(preset.texts)
+	]
+	if (
+		kept
+		and kept.days_to_pay
+		and int(kept.days_to_pay) > 0
+		and (next_wait is None or int(kept.days_to_pay) < next_wait)
+	):
+		payment_days = int(kept.days_to_pay)
+	if kept and (kept.text or "").strip() and texts:
+		texts[0]["body_text"] = (
+			"<p>" + frappe.utils.escape_html(kept.text).replace("{deadline}", DEADLINE) + "</p>"
+		)
+	return {
+		"dunning_type": preset.title,
+		"dunning_fee": float(preset.fee),
+		"rate_of_interest": 0,
+		"dunning_level": preset.number,
+		"customer_kind": preset.customer_kind,
+		"wait_days": preset.wait_days,
+		"payment_days": payment_days,
+		"reference_interest_rate": preset.series,
+		"interest_spread": float(preset.spread),
+		"interest_start": preset.interest_start,
+		"flat_sum_basis": preset.flat_sum_basis,
+		"dunning_letter_text": texts,
+		"dunning_actions": [
+			{"action": action.action, "execution": action.execution} for action in preset.actions
+		],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def load_german_presets(company: str, income_account: str | None = None) -> list[str]:
+	"""The levels of the German preset as Dunning Types of the company; a level the company already has by its title
+	stays as it is. A level that charges needs the income account its charges are booked to. Days to pay and texts the
+	print app kept for a level are taken over where its table exists. Returns the names of the Dunning Types."""
+	frappe.has_permission(DUNNING_TYPE, "create", throw=True)
+	reference_rates.ensure_presets()
+	preset = next(preset for preset in reference_rates.presets() if preset.name == "Germany")
+	if not income_account and any(level.charged for level in preset.levels):
+		frappe.throw(_(levels.NEEDS_INCOME_ACCOUNT))
+	cost_center = frappe.db.get_value("Company", company, "cost_center")
+	kept = _print_levels(company)
+	next_waits = {
+		level.number: min(
+			(other.wait_days for other in preset.levels if other.number == level.number + 1), default=None
+		)
+		for level in preset.levels
+	}
+	names = []
+	for level in sorted(preset.levels, key=lambda level: level.number):
+		found = frappe.db.get_value(DUNNING_TYPE, {"dunning_type": level.title, "company": company}, "name")
+		if not found:
+			found = (
+				frappe.get_doc(
+					{
+						"doctype": DUNNING_TYPE,
+						"company": company,
+						"income_account": income_account if level.charged else None,
+						"cost_center": cost_center,
+						**_preset_values(level, kept.get(level.number), next_waits.get(level.number)),
+					}
+				)
+				.insert()
+				.name
+			)
+		names.append(found)
+	return names
+
+
+@frappe.whitelist(methods=["POST"])
+def create_due_dunnings(company: str, cases: str | list, posting_date: str | date | None = None) -> dict:
+	"""Makes and submits the Dunnings of the selected cases of the report Due Reminders on the date it shows, each in a
+	savepoint of its own, so that one that is refused leaves the others; returns the names made and the refusals."""
+	frappe.has_permission(DUNNING, "create", throw=True)
+	frappe.has_permission(DUNNING, "submit", throw=True)
+	day = getdate(posting_date) if posting_date else getdate()
+	if day > getdate():
+		refuse(levels.FUTURE_CODE, levels.FUTURE, day)
+	selected = json.loads(cases) if isinstance(cases, str) else cases
+	if not selected:
+		frappe.throw(_(levels.NOTHING_SELECTED))
+	created, failed = [], []
+	for case in selected:
+		frappe.db.savepoint(SAVEPOINT)
+		try:
+			owner = frappe.db.get_value(DUNNING_TYPE, case["dunning_type"], "company")
+			if owner != company:
+				refuse(levels.OTHER_COMPANY_CODE, levels.OTHER_COMPANY, case["dunning_type"], owner, company)
+			created.append(
+				make_dunning(
+					case["sales_invoice"],
+					case.get("payment_schedules") or [],
+					case["dunning_type"],
+					posting_date=day,
+					submit=True,
+					expected_outstanding=case.get("outstanding"),
+					expected_level_reached=case.get("level_reached"),
+				)
+			)
+		except frappe.ValidationError as error:
+			frappe.db.rollback(save_point=SAVEPOINT)
+			failed.append([case["sales_invoice"], getattr(error, "code", ""), str(error)])
+		else:
+			frappe.db.release_savepoint(SAVEPOINT)
+	return {"created": created, "failed": failed, "message": _(levels.CREATED).format(len(created))}

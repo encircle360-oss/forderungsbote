@@ -191,37 +191,27 @@ class TakeOverBaseRatesTest(IntegrationTestCase):
 		super().tearDownClass()
 
 	def test_plausible_half_years_the_series_lacks_are_added_and_conflicts_left_out(self):
-		frappe.db.sql(
-			f"insert into `{self.TABLE}` values (%s, %s, %s, %s), (%s, %s, %s, %s), (%s, %s, %s, %s), (%s, %s, %s, %s), (%s, %s, %s, %s)",  # noqa: S608 -- the table of the test
-			(
-				"r1",
-				data.COMPANY,
-				"2027-07-01",
-				2.5,
-				"r2",
-				data.OTHER_COMPANY,
-				"2027-07-01",
-				2.5,
-				"r3",
-				data.COMPANY,
-				"2028-01-01",
-				2.5,
-				"r4",
-				data.OTHER_COMPANY,
-				"2028-01-01",
-				2.75,
-				"r5",
-				data.COMPANY,
-				"2028-03-01",
-				2.5,
-			),
+		"""Into a series of the test that no preset adds to, so that the dates stay free of shipped values."""
+		frappe.get_doc(
+			{
+				"doctype": "Reference Interest Rate",
+				"title": SERIES,
+				"values": [{"valid_from": date(2010, 1, 1), "rate": 0.12}],
+			}
+		).insert()
+		rows = (
+			("r1", data.COMPANY, "2011-07-01", 2.5),
+			("r2", data.OTHER_COMPANY, "2011-07-01", 2.5),
+			("r3", data.COMPANY, "2012-01-01", 2.5),
+			("r4", data.OTHER_COMPANY, "2012-01-01", 2.75),
+			("r5", data.COMPANY, "2012-03-01", 2.5),
+			("r6", data.COMPANY, "2010-01-01", 3.0),
 		)
-		install.take_over_base_rates()
-		values = dict(api.reference_rates(api.GERMAN_BASE_RATE))
-		self.assertEqual(values.get(date(2027, 7, 1)), D("2.5"))
-		self.assertNotIn(date(2028, 1, 1), values)
-		self.assertNotIn(date(2028, 3, 1), values)
-		self.assertEqual(values[date(2027, 1, 1)], D("2.02"))
+		for row in rows:
+			frappe.db.sql(f"insert into `{self.TABLE}` values (%s, %s, %s, %s)", row)  # noqa: S608 -- the table of the test
+		install.take_over_base_rates(SERIES)
+		values = dict(api.reference_rates(SERIES))
+		self.assertEqual(values, {date(2010, 1, 1): D("0.12"), date(2011, 7, 1): D("2.5")})
 
 
 class Answering:

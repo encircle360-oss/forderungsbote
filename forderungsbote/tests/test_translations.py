@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from forderungsbote import about, fields, findings, rates, sepa
-from forderungsbote.presets import bundesbank
+from forderungsbote import about, fields, findings, levels, rates, sepa
+from forderungsbote.presets import bundesbank, germany
 
 APP = Path(__file__).resolve().parents[1]
 TRANSLATIONS = APP / "translations" / "de.csv"
@@ -28,6 +28,8 @@ TEXT_SOURCES: tuple[tuple[str, ...], ...] = (
 	findings.TEXTS,
 	rates.TEXTS,
 	bundesbank.TEXTS,
+	levels.TEXTS,
+	tuple(rule.name for rule in germany.PRESET.rules),
 )
 NAME = "Forderungsbote"
 

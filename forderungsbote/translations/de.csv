@@ -46,8 +46,6 @@ Code,Code
 Finding,Befund
 Reports,Berichte
 "The account of the customer the debit is drawn from; the e-invoice carries its IBAN (BT-91), which a SEPA direct debit requires.","Das Konto des Kunden, von dem die Lastschrift eingezogen wird; die E-Rechnung enthält seine IBAN (BT-91), die eine SEPA-Lastschrift verlangt."
-Setup Check,Einrichtungsprüfung
-Receivables Setup Check,Einrichtungsprüfung
 {0} has no IBAN; a SEPA direct debit needs the IBAN of the debited account.,{0} hat keine IBAN; eine SEPA-Lastschrift braucht die IBAN des belasteten Kontos.
 "{0} also handles the event {1} of {2} with its own direct-debit settings, so Forderungsbote leaves that event to it and its mandates and creditor identifier are not used there. Set up direct debit as Forderungsbote documents it and empty the direct-debit setting of {0}, or update {0} so that it gives the event up.","{0} bearbeitet das Ereignis {1} von {2} ebenfalls, mit eigenen Einstellungen zur Lastschrift; Forderungsbote überlässt ihr deshalb dieses Ereignis, und ihre Mandate und Gläubiger-Identifikationsnummer werden dort nicht genutzt. Richten Sie die Lastschrift ein, wie Forderungsbote es beschreibt, und leeren Sie die Lastschrift-Einstellung von {0}, oder aktualisieren Sie {0}, damit sie das Ereignis abgibt."
 "Error: {0} still registers the event {1} of {2} but has no direct-debit settings, so its method does nothing and Forderungsbote handles the event. Update {0} so that it gives the event up.","Fehler: {0} registriert das Ereignis {1} von {2} noch, hat aber keine Einstellungen zur Lastschrift; ihre Methode tut deshalb nichts, und Forderungsbote bearbeitet das Ereignis. Aktualisieren Sie {0}, damit sie das Ereignis abgibt."
@@ -111,3 +109,137 @@ For a series without a provider: the last day its newest value is known to hold.
 Valid Until,Gültig bis
 "{0} knows its rate only up to {1}; enter the newer values, or a later Valid Until where the last value still holds, before interest after that day can be computed.","{0} kennt ihren Satz nur bis {1}; tragen Sie die neueren Werte ein oder ein späteres „Gültig bis“, wo der letzte Wert noch gilt, bevor Zinsen nach diesem Tag berechnet werden können."
 The daily retrieval of {0} from {1} is switched off; new values come only when someone enters them or presses Fetch Now.,"Der tägliche Abruf von {0} bei {1} ist ausgeschaltet; neue Werte kommen nur, wenn jemand sie einträgt oder „Jetzt abrufen“ drückt."
+A channel an app declares for sending; empty: the sending app chooses.,"Ein Kanal, den eine App zum Versenden erklärt; leer: Die versendende App wählt."
+Action,Aktion
+Actions,Aktionen
+All,Alle
+Automatic,Automatisch
+By Confirmation,Nach Bestätigung
+Channel,Kanal
+Create and Submit Dunnings,Mahnungen erstellen und buchen
+Currency,Währung
+Customer Kind,Kundenart
+Date,Datum
+Day After the First Reminder,Tag nach der ersten Mahnung
+Days,Tage
+Days to Pay,Zahlungsfrist (Tage)
+Days to Wait,Wartezeit (Tage)
+Due Date,Fälligkeit
+Due Reminders,Fällige Mahnungen
+Due Since,Fällig seit
+Dunning Interest Period,Zinszeitraum der Mahnung
+Dunning Level,Mahnstufe
+Dunning Type Action,Aktion der Mahnart
+Empty: the default print format of the Dunning.,Leer: das Standarddruckformat der Mahnung.
+Execution,Ausführung
+From,Von
+Hand Over to Collection,An Inkasso übergeben
+Interest,Zinsen
+Interest Periods,Zinszeiträume
+Latest Dunning,Letzte Mahnung
+Level,Stufe
+Level Due,Fällige Stufe
+Level Reached,Erreichte Stufe
+Outstanding,Offen
+Payment Schedule,Zahlungsplan
+Print Format,Druckformat
+Reference Rate (%),Referenzzinssatz (%)
+Sales Invoice,Ausgangsrechnung
+Select the cases to dun first.,"Wählen Sie zuerst die Fälle aus, die gemahnt werden sollen."
+Send by E-Mail,Per E-Mail senden
+Send by Post,Per Post senden
+Spread (Percentage Points),Aufschlag (Prozentpunkte)
+Start of Default,Verzugsbeginn
+"The Dunning Type {0} belongs to {1}, not to {2}.","Die Mahnart {0} gehört zu {1}, nicht zu {2}."
+"The Dunning Type {0} is for {1} customers, and {2} is not one.","Die Mahnart {0} gilt für Kunden der Art {1}, und {2} ist keiner."
+The Dunning Type {0} is no dunning level: it has no level number.,Die Mahnart {0} ist keine Mahnstufe: Sie hat keine Stufennummer.
+"The number of the level, 1 for the payment reminder. A Dunning Type without a level is left as ERPNext has it.","Die Nummer der Stufe, 1 für die Zahlungserinnerung. Eine Mahnart ohne Stufe bleibt, wie ERPNext sie hat."
+"The series default interest is computed from, split at every change of its rate. Empty: no interest.","Die Reihe, aus der Verzugszinsen berechnet werden, geteilt an jeder Änderung ihres Satzes. Leer: keine Zinsen."
+To,Bis
+{0} Dunnings created and submitted.,{0} Mahnungen erstellt und gebucht.
+Dunning Levels,Mahnstufen
+Dunnings,Mahnungen
+Business,Geschäftskunde
+Load German Levels,Deutsche Mahnstufen laden
+Income Account,Ertragskonto
+"A Dunning cannot be dated {0}, after today.","Eine Mahnung kann nicht auf den {0} datiert werden, nach heute."
+"An earlier Dunning of the same rows whose unpaid charges this Dunning carries forward, so that it never claims less than that one.","Eine frühere Mahnung derselben Zeilen, deren offene Kosten diese Mahnung fortführt, damit sie nie weniger fordert als jene."
+Carried From,Fortgeführt aus
+Choose the income account the charges of the German levels are booked to.,"Wählen Sie das Ertragskonto, auf das die Kosten der deutschen Stufen gebucht werden."
+Customer Disabled,Kunde deaktiviert
+Days after the due date (first level) or after the previous Dunning before this level is due; at least the days to pay of the previous level plus one.,"Tage nach der Fälligkeit (erste Stufe) oder nach der vorigen Mahnung, bevor diese Stufe fällig ist; mindestens die Zahlungsfrist der vorigen Stufe und ein Tag."
+"Days the letter gives the customer to pay, counted from the date of the Dunning. The Dunning stores the deadline as Payment Deadline, which its letter text can print.","Tage, die das Schreiben dem Kunden zum Zahlen gibt, ab dem Datum der Mahnung. Die Mahnung speichert die Frist als Zahlungsfrist, die ihr Text drucken kann."
+Flat Sum,Pauschale
+From when interest runs and a fee may be claimed: the rules of the site and of its presets.,Ab wann Zinsen laufen und eine Gebühr gefordert werden darf: die Regeln der Site und ihrer Vorlagen.
+Give the reason why this Dunning claims no charges.,"Geben Sie den Grund an, warum diese Mahnung keine Kosten fordert."
+Interest Not Computable,Zinsen nicht berechenbar
+"Level {0} must wait at least {1} days, one day more than level {2} gives to pay, so that it is due only after that deadline.","Stufe {0} muss mindestens {1} Tage warten, einen Tag mehr, als Stufe {2} zum Zahlen gibt, damit sie erst nach dieser Frist fällig ist."
+Minimum Outstanding,Mindestens offen
+Once per Instalment,Einmal je Rate
+Once per Invoice,Einmal je Rechnung
+Payment Deadline,Zahlungsfrist
+Reason for the Waiver,Grund des Verzichts
+Row {0}: {1} does not know the reference rate of every day from {2} to {3}.,Zeile {0}: {1} kennt den Referenzzinssatz nicht für jeden Tag vom {2} bis {3}.
+Row {0}: {1} is no channel an app of this site declares.,"Zeile {0}: {1} ist kein Kanal, den eine App dieser Site erklärt."
+State,Stand
+"The Dunning Fee counts as damages: claimed only once the claim is in default and never from a consumer, and repeated by a later Dunning only as far as it is unpaid, once per invoice or once per instalment.","Die Mahngebühr gilt als Schadensersatz: nur gefordert, wenn die Forderung im Verzug ist, und nie von einem Verbraucher, und von einer späteren Mahnung nur wiederholt, soweit sie offen ist, einmal je Rechnung oder einmal je Rate."
+The Dunning cannot be submitted while its interest cannot be computed: {0},"Die Mahnung kann nicht gebucht werden, solange ihre Zinsen nicht berechenbar sind: {0}"
+"The customer is a consumer: dunning charges no fee and the consumer levels apply. Set from the customer type Individual when the customer is created, and changeable.","Der Kunde ist Verbraucher: Mahnungen fordern keine Gebühr, und die Verbraucherstufen gelten. Wird beim Anlegen aus dem Kundentyp Individual gesetzt und ist änderbar."
+The date of the Dunning plus the days to pay of its level. The letter text prints it.,Das Datum der Mahnung zuzüglich der Zahlungsfrist ihrer Stufe. Der Text des Schreibens druckt es.
+"The interest of each row by balance and reference rate, as the level of the Dunning Type computes it.","Die Zinsen jeder Zeile je Saldo und Referenzzinssatz, wie die Stufe der Mahnart sie berechnet."
+The level {0} claims interest or a fee but names no income account; a Dunning of it cannot be submitted.,"Die Stufe {0} fordert Zinsen oder eine Gebühr, nennt aber kein Ertragskonto; eine Mahnung dieser Stufe kann nicht gebucht werden."
+"The rows of {0} have reached level {1} now, not {2}.","Die Zeilen von {0} haben jetzt Stufe {1} erreicht, nicht {2}."
+The rows {0} of {1} are not one case due on {2}.,Die Zeilen {0} von {1} sind am {2} kein fälliger Fall.
+Total Claimed,Gefordert insgesamt
+What happens with a Dunning of this level. The app that sends performs the actions and records each sending; Forderungsbote lists them.,Was mit einer Mahnung dieser Stufe geschieht. Die versendende App führt die Aktionen aus und hält jedes Versenden fest; Forderungsbote nennt sie.
+"What is outstanding on the rows of {0} is {1} now, not {2}.","Offen auf den Zeilen von {0} ist jetzt {1}, nicht {2}."
+"Which customers the level is for, by the field Consumer of the customer. A Dunning of this type for a customer of another kind is refused.","Für welche Kunden die Stufe gilt, nach dem Feld Verbraucher des Kunden. Eine Mahnung dieser Art für einen Kunden anderer Art wird abgelehnt."
+Why the interest of a row cannot be computed; the Dunning cannot be submitted until it can.,"Warum die Zinsen einer Zeile nicht berechenbar sind; die Mahnung kann erst gebucht werden, wenn sie es sind."
+Why this Dunning claims no charges.,Warum diese Mahnung keine Kosten fordert.
+Without Charges,Ohne Kosten
+{0} is not the level due for the rows of {1} on {2}.,"{0} ist nicht die Stufe, die am {2} für die Zeilen von {1} fällig ist."
+Due,Fällig
+Latest Dunning resolved by hand,Letzte Mahnung von Hand erledigt
+Written off,Abgeschrieben
+First Reminder or 30 Days After Due Date and Receipt,Erste Mahnung oder 30 Tage nach Fälligkeit und Zugang
+Consumer,Verbraucher
+"A Dunning of these rows dated {0} comes before {1} of {2}, which already exists; date it later.",Eine Mahnung dieser Zeilen vom {0} liegt vor der bereits vorhandenen {1} vom {2}; datieren Sie sie später.
+A level for all customers or for consumers may carry at most {0} percentage points above {1}.,Eine Stufe für alle Kunden oder für Verbraucher darf höchstens {0} Prozentpunkte über {1} liegen.
+"Business or Consumer, as the customer was marked when the Dunning was made.","Unternehmer oder Verbraucher, wie der Kunde markiert war, als die Mahnung erstellt wurde."
+Customer Kind at the Date,Kundenart zum Datum
+"Enter the highest spread towards consumers on {0}, since a level for all customers or for consumers uses it.","Tragen Sie bei {0} den höchsten Aufschlag gegenüber Verbrauchern ein, da eine Stufe für alle Kunden oder für Verbraucher die Reihe nutzt."
+Highest Spread towards Consumers,Höchster Aufschlag gegenüber Verbrauchern
+Notes on the Charges,Hinweise zu den Kosten
+"Row {0}: the payments on the invoice do not explain what is outstanding now, so its interest runs on the lower amount {1} for the whole period.",Zeile {0}: Die Zahlungen auf die Rechnung erklären den heute offenen Betrag nicht; die Zinsen laufen deshalb für den ganzen Zeitraum auf den niedrigeren Betrag {1}.
+"The customer {0} is of type Individual but not marked as a consumer, so dunning treats it as a business. Check it once and tick Consumer where it is one.","Der Kunde {0} ist vom Typ Einzelperson, aber nicht als Verbraucher markiert; das Mahnwesen behandelt ihn deshalb als Unternehmer. Prüfen Sie ihn einmal und setzen Sie „Verbraucher“, wo er einer ist."
+"The most percentage points above this rate a claim against a consumer may carry, such as 5 for the German base rate. Required once a level for all customers or for consumers uses the series; a Dunning never computes more for a consumer.","Die meisten Prozentpunkte über diesem Satz, die eine Forderung gegen einen Verbraucher tragen darf, etwa 5 beim deutschen Basiszinssatz. Pflicht, sobald eine Stufe für alle Kunden oder für Verbraucher die Reihe nutzt; eine Mahnung rechnet für Verbraucher nie mehr."
+The rule {0} for the start of default of {1} is not registered on this site; choose another on the Dunning Type.,Die Regel {0} für den Verzugsbeginn von {1} ist auf dieser Seite nicht registriert; wählen Sie in der Mahnart eine andere.
+The unpaid charges of {0} are not carried forward ({1}); cancel it or set it to Resolved if they are not owed.,"Die offenen Kosten von {0} werden nicht übernommen ({1}); stornieren Sie sie oder setzen Sie sie auf Erledigt, wenn sie nicht geschuldet sind."
+Waives for good the interest and fee accrued up to and including the date of this Dunning: a later level claims no flat sum for these rows and interest only from the day after. It never raises them.,Verzichtet dauerhaft auf die bis einschließlich zum Datum dieser Mahnung angefallenen Zinsen und Gebühren: Eine spätere Stufe verlangt für diese Zeilen keine Pauschale und Zinsen erst ab dem Folgetag. Erhöht sie nie.
+"What a person should look at: an earlier Dunning whose charges are not carried forward, or a balance the payments do not explain.","Was eine Person prüfen sollte: eine frühere Mahnung, deren Kosten nicht übernommen werden, oder ein Saldo, den die Zahlungen nicht erklären."
+it is resolved,sie ist erledigt
+its charges were waived,auf ihre Kosten wurde verzichtet
+its level has another legal basis,ihre Stufe hat eine andere rechtliche Grundlage
+the customer is a consumer,der Kunde ist Verbraucher
+the customer kind changed,die Kundenart hat sich geändert
+the invoice was credited since,die Rechnung wurde seitdem gutgeschrieben
+the reference rate of its periods was corrected since,der Referenzzinssatz ihrer Zeiträume wurde seitdem berichtigt
+"{0} has entries after {1}, so a Dunning dated {1} would claim from what is outstanding today; date it today or after {2}.",{0} hat Buchungen nach dem {1}; eine Mahnung vom {1} würde deshalb vom heute offenen Betrag ausgehen. Datieren Sie sie auf heute oder nach dem {2}.
+{0} is a draft Dunning of these rows dated {1}; submit or delete it before another is made.,"{0} ist ein Entwurf einer Mahnung dieser Zeilen vom {1}; buchen oder löschen Sie ihn, bevor eine weitere erstellt wird."
+Percentage points above the reference rate. A level for all customers or for consumers carries at most the highest consumer spread of the series.,Prozentpunkte über dem Referenzzinssatz. Eine Stufe für alle Kunden oder für Verbraucher trägt höchstens den höchsten Aufschlag gegenüber Verbrauchern der Reihe.
+Setup Check,Einrichtungsprüfung
+Receivables Setup Check,Einrichtungsprüfung
+Consumer Set by Hand,Verbraucher von Hand gesetzt
+Set when a person saves the customer with a changed mark Consumer; the mark is then never changed for them.,"Wird gesetzt, wenn eine Person den Kunden mit geänderter Markierung „Verbraucher“ speichert; die Markierung wird dann nie mehr für sie geändert."
+Reference Interest Rate Used,Verwendeter Referenzzinssatz
+The series of the level when this Dunning was computed.,"Die Reihe der Stufe, als diese Mahnung berechnet wurde."
+Spread Used,Verwendeter Aufschlag
+"The spread this Dunning computed with, towards a consumer at most the highest consumer spread of the series.","Der Aufschlag, mit dem diese Mahnung rechnete, gegenüber einem Verbraucher höchstens der höchste Aufschlag gegenüber Verbrauchern der Reihe."
+Flat Sum Basis Used,Verwendete Pauschalenbasis
+"Once per invoice or once per instalment, as the level said when this Dunning was computed.","Einmal je Rechnung oder einmal je Rate, wie die Stufe es sagte, als diese Mahnung berechnet wurde."
+Dunning,Mahnung
+Dunning Charges Not Carried,Nicht übernommene Mahnkosten
+"Each earlier Dunning whose unpaid charges this Dunning does not carry forward, with the reason.","Jede frühere Mahnung, deren offene Kosten diese Mahnung nicht übernimmt, mit dem Grund."
+Earlier Charges Not Carried,Nicht übernommene frühere Kosten
+Reason,Grund
+"The code of the reason: consumer, customer_kind_changed, credited_since and rate_corrected mean the charges are not owed any more; other_legal_basis leaves them for a person to decide.","Der Code des Grundes: consumer, customer_kind_changed, credited_since und rate_corrected bedeuten, dass die Kosten nicht mehr geschuldet sind; other_legal_basis überlässt die Entscheidung einer Person."

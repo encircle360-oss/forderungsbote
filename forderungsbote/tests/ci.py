@@ -13,8 +13,15 @@ from forderungsbote import fields
 APP = "forderungsbote"
 MODULE = "Forderungsbote"
 BLOCK = "Über Forderungsbote"
-DOCTYPES = ("SEPA Mandate", "Reference Interest Rate", "Reference Interest Rate Value")
-REPORTS = ("Receivables Setup Check",)
+DOCTYPES = (
+	"SEPA Mandate",
+	"Reference Interest Rate",
+	"Reference Interest Rate Value",
+	"Dunning Type Action",
+	"Dunning Interest Period",
+	"Dunning Charges Not Carried",
+)
+REPORTS = ("Receivables Setup Check", "Due Reminders")
 GERMAN_BASE_RATE = "Basiszinssatz § 247 BGB"
 DAILY = "forderungsbote.reference_rates.daily"
 
@@ -32,6 +39,7 @@ def check_the_site_with_the_app():
 		assert frappe.db.count("Custom Field", {"name": name, "module": MODULE}) == 1, name
 	assert sorted(frappe.get_all("Report", filters={"module": MODULE}, pluck="name")) == sorted(REPORTS)
 	assert frappe.db.count("Reference Interest Rate", {"name": GERMAN_BASE_RATE}) == 1
+	assert sorted(frappe.get_all("Report", filters={"module": MODULE}, pluck="name")) == sorted(REPORTS)
 	assert frappe.db.count("Scheduled Job Type", {"method": DAILY}) == 1
 
 
@@ -51,6 +59,7 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Custom Field", name), name
 	assert not frappe.db.exists("Report", {"module": MODULE})
 	assert not frappe.db.exists("Scheduled Job Type", {"method": ["like", "forderungsbote.%"]})
+	assert not frappe.db.exists("Report", {"module": MODULE})
 
 	from frappe.desk.doctype.dock.dock import resolve_app_dock
 

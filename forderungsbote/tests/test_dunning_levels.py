@@ -1,0 +1,1253 @@
+"""Dunning by level on a site: the checks of a level, the consumer of a customer, which claims are due for which level
+and what holds them back, the charges of a Dunning (interest by balance and rate, the flat sum as damages, the waiver,
+the carry-forward of unpaid charges), the refusals of make_dunning with their codes, the preview, the German presets
+and the report Due Reminders. Dates are counted from today, apart from the case of the 30 days, which has fixed ones."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+from unittest import mock
+
+import frappe
+from frappe.utils import flt
+
+from forderungsbote import api, checks, claim, dunning_levels, levels
+from forderungsbote.dunning_levels import DunningRefused
+from forderungsbote.findings import INDIVIDUAL_AS_BUSINESS
+from forderungsbote.patches import mark_individual_customers_as_consumers
+from forderungsbote.presets import germany
+from forderungsbote.tests import data
+
+D = Decimal
+SERIES = "Muster-Referenzzins"
+RATE = D(2)
+THIRTY = germany.REMINDER_OR_30_DAYS.name
+
+
+def setUpModule():
+	data.make()
+
+
+FIRST_VALUE = date(2000, 1, 1)
+
+
+def series(values=((FIRST_VALUE, "2.00"),), valid_until=400, consumer_limit=9) -> str:
+	"""The series of the tests: its values from a date or counted from today, the first from a fixed date."""
+	if frappe.db.exists("Reference Interest Rate", SERIES):
+		frappe.delete_doc("Reference Interest Rate", SERIES, force=True)
+	frappe.get_doc(
+		{
+			"doctype": "Reference Interest Rate",
+			"title": SERIES,
+			"valid_until": data.days(valid_until),
+			"consumer_spread_limit": consumer_limit,
+			"values": [
+				{"valid_from": day if isinstance(day, date) else data.days(day), "rate": float(rate)}
+				for day, rate in values
+			],
+		}
+	).insert()
+	return SERIES
+
+
+def level(
+	title: str,
+	number: int,
+	*,
+	kind=levels.ALL,
+	wait=5,
+	pay=14,
+	fee=0,
+	spread=None,
+	start=claim.DUE_DATE.name,
+	basis=levels.PER_INVOICE,
+	company=data.COMPANY,
+	**values,
+) -> str:
+	own = company == data.COMPANY
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Dunning Type",
+				"dunning_type": title,
+				"company": company,
+				"dunning_fee": fee,
+				"rate_of_interest": 0,
+				"income_account": data.account("Zinserträge") if own else None,
+				"cost_center": frappe.db.get_value("Company", company, "cost_center"),
+				"dunning_level": number,
+				"customer_kind": kind,
+				"wait_days": wait,
+				"payment_days": pay,
+				"reference_interest_rate": (
+					values.pop("rate_series", None)
+					or (frappe.db.exists("Reference Interest Rate", SERIES) and SERIES)
+					or series()
+				)
+				if spread is not None
+				else None,
+				"interest_spread": spread or 0,
+				"interest_start": start,
+				"flat_sum_basis": basis,
+				**values,
+			}
+		)
+		.insert()
+		.name
+	)
+
+
+def by_hand(invoice: str, dunning_type: str, posting: int | date = 0, rows=None, submit=False):
+	"""A Dunning made as a person makes one, with ERPNext's create_dunning and the type, dated `posting`."""
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+	dunning = create_dunning(invoice, args={"filtered_children": rows} if rows else None)
+	dunning.posting_date = posting if isinstance(posting, date) else data.days(posting)
+	dunning_levels._use_type(dunning, dunning_type)
+	dunning.insert()
+	if submit:
+		dunning.submit()
+	return dunning
+
+
+def overdue(amount=1000, due=-40, **values):
+	return data.invoice(amount, due=due, submit=True, **values)
+
+
+def move_back(dunning: str, count: int) -> None:
+	"""Stands for `count` days passing since a Dunning was made, its deadline with it."""
+	doc = frappe.get_doc("Dunning", dunning)
+	shift = (data.days(-count) - doc.posting_date).days
+	frappe.db.set_value(
+		"Dunning",
+		dunning,
+		{
+			"posting_date": data.days(-count),
+			"payment_deadline": doc.payment_deadline + timedelta(days=shift)
+			if doc.payment_deadline
+			else None,
+		},
+		update_modified=False,
+	)
+
+
+def credit(invoice: str, amount: float, day: int, debit_note: bool = False):
+	"""A credit note (or a debit note) of `amount` against the invoice, dated `day`, that changes what the invoice owes."""
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+
+	if debit_note:
+		doc = frappe.copy_doc(frappe.get_doc("Sales Invoice", invoice))
+		doc.update(
+			{
+				"is_debit_note": 1,
+				"return_against": invoice,
+				"payment_schedule": [],
+				"payment_terms_template": None,
+			}
+		)
+		doc.items[0].rate = amount
+	else:
+		doc = make_sales_return(invoice)
+		doc.items[0].qty = -1
+		doc.items[0].rate = amount
+	doc.update({"posting_date": data.days(day), "set_posting_time": 1, "due_date": data.days(day)})
+	if doc.meta.has_field("update_outstanding_for_self"):
+		doc.update_outstanding_for_self = 0
+	doc.insert()
+	doc = frappe.get_doc(doc.doctype, doc.name)
+	doc.submit()
+	return doc
+
+
+def pay(invoice: str, amount: float, day: int = 0, dunning=None, charges: float = 0):
+	"""A payment of the customer on the invoice, and of the charges of a Dunning, as ERPNext books them."""
+	doc = frappe.get_doc("Sales Invoice", invoice)
+	entry = frappe.get_doc(
+		{
+			"doctype": "Payment Entry",
+			"payment_type": "Receive",
+			"company": doc.company,
+			"posting_date": data.days(day),
+			"party_type": "Customer",
+			"party": doc.customer,
+			"paid_from": doc.debit_to,
+			"paid_to": data.account("Geschäftskonto"),
+			"paid_amount": amount + charges,
+			"received_amount": amount + charges,
+			"reference_no": "MUSTER-ZAHLUNG",
+			"reference_date": data.days(day),
+			"references": [
+				{"reference_doctype": "Sales Invoice", "reference_name": invoice, "allocated_amount": amount}
+			]
+			if amount
+			else [],
+			"deductions": [
+				{
+					"account": data.account("Zinserträge"),
+					"cost_center": doc.cost_center
+					or frappe.db.get_value("Company", doc.company, "cost_center"),
+					"amount": -charges,
+					"dunning": dunning,
+				}
+			]
+			if charges
+			else [],
+		}
+	)
+	entry.insert()
+	entry.submit()
+	return entry
+
+
+class LevelTest(data.SiteTestCase):
+	def test_a_dunning_type_with_a_number_is_a_level(self):
+		name = level("Muster-Stufe", 2, kind=levels.BUSINESS, spread=9, fee=40, wait=15)
+		found = api.dunning_level(name)
+		self.assertEqual(
+			{
+				key: found[key]
+				for key in (
+					"company",
+					"dunning_level",
+					"customer_kind",
+					"wait_days",
+					"payment_days",
+					"reference_interest_rate",
+					"flat_sum_basis",
+				)
+			},
+			{
+				"company": data.COMPANY,
+				"dunning_level": 2,
+				"customer_kind": levels.BUSINESS,
+				"wait_days": 15,
+				"payment_days": 14,
+				"reference_interest_rate": SERIES,
+				"flat_sum_basis": levels.PER_INVOICE,
+			},
+		)
+
+	def test_a_plain_dunning_stays_as_erpnext_makes_it_and_counts_as_no_level(self):
+		plain = (
+			frappe.get_doc(
+				{
+					"doctype": "Dunning Type",
+					"dunning_type": "Muster-ohne-Stufe",
+					"company": data.COMPANY,
+					"dunning_fee": 5,
+					"rate_of_interest": 10,
+					"income_account": data.account("Zinserträge"),
+				}
+			)
+			.insert()
+			.name
+		)
+		reminder = level("Muster-Erinnerung", 1)
+		invoice = overdue()
+		dunning = by_hand(invoice.name, plain, submit=True)
+		self.assertEqual(flt(dunning.overdue_payments[0].interest, 2), flt(1000 * 0.10 / 365 * 40, 2))
+		self.assertEqual(
+			(flt(dunning.dunning_fee), dunning.interest_periods, dunning.payment_deadline), (5, [], None)
+		)
+		(case,) = [case for case in api.due_reminders(data.COMPANY) if case["sales_invoice"] == invoice.name]
+		self.assertEqual((case["dunning_type"], case["level_reached"]), (reminder, 0))
+
+
+class TypeCheckTest(data.SiteTestCase):
+	def test_a_level_waits_at_least_one_day_longer_than_the_level_before_gives_to_pay(self):
+		level("Muster-Erinnerung", 1, pay=14)
+		self.assertRaises(frappe.ValidationError, level, "Muster-Mahnung", 2, wait=14)
+		level("Muster-Mahnung", 2, wait=15)
+
+	def test_a_level_for_consumers_carries_no_more_than_the_consumer_spread_of_the_base_rate(self):
+		for kind in (levels.ALL, levels.CONSUMER):
+			with self.subTest(kind=kind):
+				self.assertRaises(
+					frappe.ValidationError,
+					level,
+					f"Muster-{kind}",
+					1,
+					kind=kind,
+					spread=9,
+					rate_series=api.GERMAN_BASE_RATE,
+				)
+		level("Muster-Geschäft", 1, kind=levels.BUSINESS, spread=9, rate_series=api.GERMAN_BASE_RATE)
+		self.assertEqual(
+			frappe.db.get_value("Reference Interest Rate", api.GERMAN_BASE_RATE, "consumer_spread_limit"), 5
+		)
+
+	def test_a_series_a_level_for_all_uses_needs_the_highest_consumer_spread_and_a_consumer_never_pays_more(
+		self,
+	):
+		series(consumer_limit=0)
+		self.assertRaises(frappe.ValidationError, level, "Muster-Alle", 2, spread=5, wait=15)
+		frappe.db.set_value("Reference Interest Rate", SERIES, "consumer_spread_limit", 5)
+		name = level("Muster-Alle", 2, spread=5, wait=15)
+		doc = frappe.get_doc("Reference Interest Rate", SERIES)
+		doc.consumer_spread_limit = 0
+		self.assertRaises(frappe.ValidationError, doc.save)
+		frappe.db.set_value("Reference Interest Rate", SERIES, "consumer_spread_limit", 3)
+		consumer = by_hand(overdue(customer=data.CONSUMER).name, name)
+		business = by_hand(overdue().name, name)
+		self.assertEqual({flt(row.spread) for row in consumer.interest_periods}, {3})
+		self.assertEqual({flt(row.spread) for row in business.interest_periods}, {5})
+
+	def test_an_action_names_a_declared_channel_or_none(self):
+		self.assertRaises(
+			frappe.ValidationError,
+			level,
+			"Muster-Kanal",
+			1,
+			dunning_actions=[{"action": levels.SEND_BY_POST, "channel": "Muster-Post"}],
+		)
+		real = frappe.get_hooks
+
+		def hooks(name=None, *args, **kwargs):
+			return ["Muster-Post"] if name == dunning_levels.CHANNEL_HOOK else real(name, *args, **kwargs)
+
+		with mock.patch.object(frappe, "get_hooks", side_effect=hooks):
+			level(
+				"Muster-Kanal", 1, dunning_actions=[{"action": levels.SEND_BY_POST, "channel": "Muster-Post"}]
+			)
+
+
+class ConsumerTest(data.SiteTestCase):
+	def test_a_new_individual_is_a_consumer_until_changed_and_a_company_is_not(self):
+		private = frappe.get_doc(
+			{
+				"doctype": "Customer",
+				"customer_name": "Max Muster",
+				"customer_type": "Individual",
+				"customer_group": data.leaf("Customer Group"),
+				"territory": data.leaf("Territory"),
+			}
+		).insert()
+		self.assertEqual(private.consumer, 1)
+		private.consumer = 0
+		private.save()
+		self.assertEqual(frappe.db.get_value("Customer", private.name, "consumer"), 0)
+		self.assertEqual(frappe.db.get_value("Customer", data.CUSTOMER, "consumer"), 0)
+		self.assertEqual(frappe.db.get_value("Customer", data.CONSUMER, "consumer"), 1)
+
+
+class ConsumerMarkTest(data.SiteTestCase):
+	def individual(self, name: str) -> str:
+		"""A customer of type Individual from before the mark Consumer existed."""
+		doc = frappe.get_doc(
+			{
+				"doctype": "Customer",
+				"customer_name": name,
+				"customer_type": "Individual",
+				"customer_group": data.leaf("Customer Group"),
+				"territory": data.leaf("Territory"),
+			}
+		).insert()
+		frappe.db.set_value("Customer", doc.name, "consumer", 0, update_modified=False)
+		return doc.name
+
+	def test_individuals_become_consumers_once_unless_a_person_changed_the_mark_and_the_check_lists_them(
+		self,
+	):
+		old = self.individual("Max Muster")
+		chosen = self.individual("Moritz Muster")
+		doc = frappe.get_doc("Customer", chosen)
+		doc.consumer = 1
+		doc.save()
+		doc.consumer = 0
+		doc.save()
+		self.assertEqual(frappe.db.get_value("Customer", chosen, "consumer_set_by_hand"), 1)
+		listed = [
+			finding.values[0] for finding in checks.findings() if finding.code == INDIVIDUAL_AS_BUSINESS
+		]
+		self.assertIn(old, listed)
+		self.assertNotIn(chosen, listed)
+		marked = dunning_levels.mark_individuals_as_consumers()
+		self.assertIn(old, marked)
+		self.assertNotIn(chosen, marked)
+		self.assertEqual(
+			(
+				frappe.db.get_value("Customer", old, "consumer"),
+				frappe.db.get_value("Customer", chosen, "consumer"),
+			),
+			(1, 0),
+		)
+		self.assertEqual(dunning_levels.mark_individuals_as_consumers(), [])
+
+	def test_the_patch_marks_them_on_a_site_that_had_the_app_before(self):
+		old = self.individual("Max Muster")
+		mark_individual_customers_as_consumers.execute()
+		self.assertEqual(frappe.db.get_value("Customer", old, "consumer"), 1)
+
+
+class DueTest(data.SiteTestCase):
+	def setUp(self):
+		super().setUp()
+		self.reminder = level("Muster-Erinnerung", 1, wait=5, pay=14)
+		self.business = level("Muster-Mahnung", 2, kind=levels.BUSINESS, wait=15, spread=9, fee=40)
+		self.consumer = level("Muster-Mahnung Verbraucher", 2, kind=levels.CONSUMER, wait=15, spread=5)
+
+	def cases(self, invoice, **kwargs):
+		return [
+			case
+			for case in api.due_reminders(data.COMPANY, **kwargs)
+			if case["sales_invoice"] == invoice.name
+		]
+
+	def test_an_invoice_overdue_for_longer_than_the_waiting_days_is_due_for_the_first_level(self):
+		invoice = overdue(due=-6, modes=(data.DEBIT,))
+		(case,) = self.cases(invoice)
+		self.assertEqual(
+			{
+				key: case[key]
+				for key in (
+					"dunning_type",
+					"level_reached",
+					"customer_kind",
+					"due_since",
+					"outstanding",
+					"collected_by_sepa_direct_debit",
+					"state",
+				)
+			},
+			{
+				"dunning_type": self.reminder,
+				"level_reached": 0,
+				"customer_kind": levels.BUSINESS,
+				"due_since": data.days(-1),
+				"outstanding": D(1000),
+				"collected_by_sepa_direct_debit": True,
+				"state": levels.DUE,
+			},
+		)
+		self.assertEqual(self.cases(overdue(due=-4)), [])
+
+	def test_the_next_level_is_due_the_day_after_the_deadline_and_fits_the_kind_of_customer(self):
+		for customer, expected in ((data.CUSTOMER, "business"), (data.CONSUMER, "consumer")):
+			with self.subTest(customer=customer):
+				invoice = overdue(customer=customer)
+				first = api.make_dunning(invoice.name, [], self.reminder, submit=True)
+				move_back(first, 14)
+				self.assertEqual(self.cases(invoice), [])
+				move_back(first, 15)
+				(case,) = self.cases(invoice)
+				self.assertEqual(
+					(case["dunning_type"], case["level_reached"], case["last_reminder"]),
+					(getattr(self, expected), 1, first),
+				)
+
+	def test_a_case_below_the_minimum_a_written_off_invoice_and_a_dunning_resolved_by_hand_are_held(self):
+		self.assertEqual(self.cases(overdue(amount=0.5)), [])
+		self.assertEqual(len(self.cases(overdue(amount=0.5), minimum=0)), 1)
+		resolved = overdue()
+		first = api.make_dunning(resolved.name, [], self.reminder, submit=True)
+		frappe.db.set_value("Dunning", first, "status", "Resolved")
+		move_back(first, 20)
+		self.assertEqual(self.cases(resolved), [])
+		(held,) = self.cases(resolved, include_held=True)
+		self.assertEqual(held["state"], levels.RESOLVED_BY_HAND)
+		written = overdue()
+		frappe.get_doc(
+			{
+				"doctype": "Journal Entry",
+				"voucher_type": "Write Off Entry",
+				"company": data.COMPANY,
+				"posting_date": data.days(0),
+				"accounts": [
+					{
+						"account": written.debit_to,
+						"party_type": "Customer",
+						"party": data.CUSTOMER,
+						"credit_in_account_currency": 100,
+						"reference_type": "Sales Invoice",
+						"reference_name": written.name,
+					},
+					{
+						"account": data.account("Zinserträge"),
+						"debit_in_account_currency": 100,
+						"cost_center": frappe.db.get_value("Company", data.COMPANY, "cost_center"),
+					},
+				],
+			}
+		).insert().submit()
+		self.assertEqual(
+			[case["state"] for case in self.cases(written, include_held=True)], [levels.WRITTEN_OFF]
+		)
+
+	def test_a_user_sees_only_the_invoices_of_the_companies_he_may_read(self):
+		overdue()
+		user = "forderungsbote-other@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": user,
+					"first_name": "Muster",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Accounts User"}],
+				}
+			).insert()
+		frappe.get_doc(
+			{"doctype": "User Permission", "user": user, "allow": "Company", "for_value": data.OTHER_COMPANY}
+		).insert()
+		frappe.set_user(user)
+		try:
+			self.assertEqual(api.due_reminders(data.COMPANY), [])
+		finally:
+			frappe.set_user("Administrator")
+
+
+class ChargesTest(data.SiteTestCase):
+	def test_interest_from_the_day_after_the_due_date_at_rate_plus_spread_with_the_flat_sum_and_the_deadline(
+		self,
+	):
+		series()
+		name = level("Muster-Mahnung", 2, kind=levels.BUSINESS, spread=9, fee=40, wait=15)
+		invoice = overdue(due=-40)
+		dunning = by_hand(invoice.name, name)
+		(period,) = dunning.interest_periods
+		self.assertEqual(
+			(period.from_date, period.to_date, period.days, period.rate),
+			(data.days(-39), data.days(0), 40, 11),
+		)
+		expected = flt(float(D(1000) * 11 * 40 / 100 / 365), 2)
+		self.assertEqual(
+			(flt(period.amount, 2), flt(dunning.overdue_payments[0].interest, 2)), (expected, expected)
+		)
+		self.assertEqual(
+			(flt(dunning.dunning_fee), dunning.rate_of_interest, dunning.payment_deadline),
+			(40, 11, data.days(14)),
+		)
+
+	def test_interest_is_split_where_the_rate_changes(self):
+		series(values=((FIRST_VALUE, "2.00"), (-20, "3.00")))
+		name = level("Muster-Mahnung", 2, spread=5, wait=15)
+		dunning = by_hand(overdue(due=-40).name, name)
+		self.assertEqual(
+			[(row.from_date, row.to_date, row.rate) for row in dunning.interest_periods],
+			[(data.days(-39), data.days(-21), 7), (data.days(-20), data.days(0), 8)],
+		)
+		self.assertEqual(
+			sum(D(str(row.amount)) for row in dunning.interest_periods),
+			D(str(dunning.overdue_payments[0].interest)),
+		)
+
+	def test_a_dunning_whose_rate_is_not_known_is_a_draft_with_the_reason_and_is_not_submitted(self):
+		series(valid_until=-10)
+		name = level("Muster-Mahnung", 2, spread=5, wait=15)
+		dunning = by_hand(overdue(due=-40).name, name)
+		self.assertTrue(dunning.interest_problem)
+		self.assertEqual(dunning.interest_periods, [])
+		with self.assertRaises(DunningRefused) as raised:
+			dunning.submit()
+		self.assertEqual(raised.exception.code, levels.RATE_UNKNOWN_CODE)
+
+	def test_the_three_old_checks_first_reminder_without_charges_none_from_consumers_none_before_default(
+		self,
+	):
+		series()
+		first = level("Muster-Erinnerung", 1, fee=10, spread=9, start=claim.FIRST_REMINDER.name)
+		reminder = by_hand(overdue().name, first)
+		self.assertEqual((flt(reminder.dunning_fee), flt(reminder.total_interest)), (0, 0))
+		charged = level("Muster-Mahnung", 2, fee=40, spread=5, wait=15)
+		consumer = by_hand(overdue(customer=data.CONSUMER).name, charged)
+		self.assertEqual(flt(consumer.dunning_fee), 0)
+		self.assertGreater(flt(consumer.total_interest), 0)
+		thirty = level("Muster-Dreißig", 3, fee=40, spread=9, kind=levels.BUSINESS, start=THIRTY, wait=15)
+		early = by_hand(overdue(due=-10).name, thirty)
+		self.assertEqual((flt(early.dunning_fee), flt(early.total_interest)), (0, 0))
+
+	def test_the_flat_sum_is_claimed_once_per_invoice_or_once_per_instalment(self):
+		series()
+		per_invoice = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		invoice = overdue(due=(-40, -30))
+		rows = [row.name for row in invoice.payment_schedule]
+		first = by_hand(invoice.name, per_invoice, rows=[rows[0]], submit=True)
+		other = by_hand(invoice.name, per_invoice, rows=[rows[1]])
+		again = by_hand(invoice.name, per_invoice, rows=[rows[0]])
+		self.assertEqual(
+			(flt(first.dunning_fee), flt(other.dunning_fee), flt(again.dunning_fee)), (40, 0, 40)
+		)
+		per_instalment = level(
+			"Muster-Rate", 3, spread=9, fee=40, wait=15, kind=levels.BUSINESS, basis=levels.PER_INSTALMENT
+		)
+		self.assertEqual(flt(by_hand(invoice.name, per_instalment, rows=[rows[1]]).dunning_fee), 40)
+
+	def test_several_invoices_in_one_dunning_owe_one_flat_sum_each(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		first, second = overdue(), overdue(amount=500)
+		dunning = create_dunning(first.name)
+		for row in create_dunning(second.name).overdue_payments:
+			dunning.append("overdue_payments", row.as_dict() | {"name": None, "parent": None})
+		dunning_levels._use_type(dunning, name)
+		dunning.insert()
+		self.assertEqual(flt(dunning.dunning_fee), 80)
+		self.assertEqual({row.sales_invoice for row in dunning.interest_periods}, {first.name, second.name})
+
+	def test_a_paid_earlier_dunning_moves_the_start_of_interest_and_owes_no_second_flat_sum(self):
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		invoice = overdue(due=-60)
+		first = by_hand(invoice.name, name, posting=-20, submit=True)
+		pay(invoice.name, 0, day=-15, dunning=first.name, charges=flt(first.dunning_amount))
+		second = by_hand(invoice.name, name)
+		self.assertEqual(second.interest_periods[0].from_date, data.days(-19))
+		self.assertEqual(flt(second.dunning_fee), 0)
+
+	def test_a_cancelled_dunning_counts_for_nothing(self):
+		series()
+		first_level = level("Muster-Erinnerung", 1, start=claim.FIRST_REMINDER.name)
+		invoice = overdue()
+		cancelled = by_hand(invoice.name, first_level, posting=-30, submit=True)
+		cancelled.cancel()
+		(case,) = [case for case in api.due_reminders(data.COMPANY) if case["sales_invoice"] == invoice.name]
+		self.assertEqual((case["level_reached"], case["dunning_type"]), (0, first_level))
+
+	def test_a_partial_payment_lowers_the_balance_interest_is_computed_on_from_its_day(self):
+		series()
+		name = level("Muster-Mahnung", 2, spread=8, wait=15)
+		invoice = overdue(due=-60)
+		pay(invoice.name, 600, day=-30)
+		dunning = by_hand(invoice.name, name)
+		self.assertEqual(
+			[(row.from_date, row.to_date, flt(row.outstanding)) for row in dunning.interest_periods],
+			[(data.days(-59), data.days(-31), 1000), (data.days(-30), data.days(0), 400)],
+		)
+
+	def test_a_dunning_by_hand_with_a_level_for_other_customers_is_refused(self):
+		consumers = level("Muster-Verbraucher", 2, kind=levels.CONSUMER, wait=15)
+		with self.assertRaises(DunningRefused) as raised:
+			by_hand(overdue().name, consumers)
+		self.assertEqual(raised.exception.code, levels.WRONG_KIND_CODE)
+
+	def test_the_thirty_days_put_a_business_in_default_on_fixed_dates_and_a_consumer_only_with_the_notice(
+		self,
+	):
+		"""Due Wednesday 15.04.2026, invoiced 02.03.2026: the 30th day is Friday 15.05.2026, default from 16.05.2026."""
+		series()
+		name = level("Muster-Dreißig", 2, fee=40, spread=5, start=THIRTY, wait=15)
+		invoice = data.invoice(1000, due=date(2026, 4, 15), posted=date(2026, 3, 2), submit=True)
+		dunning = by_hand(invoice.name, name)
+		self.assertEqual(dunning.interest_periods[0].from_date, date(2026, 5, 16))
+		self.assertEqual(flt(dunning.dunning_fee), 40)
+		private = data.invoice(
+			1000, due=date(2026, 4, 15), posted=date(2026, 3, 2), customer=data.CONSUMER, submit=True
+		)
+		self.assertEqual(by_hand(private.name, name).interest_periods, [])
+		with mock.patch.object(dunning_levels, "consumer_notice", return_value=True):
+			self.assertEqual(by_hand(private.name, name).interest_periods[0].from_date, date(2026, 5, 16))
+
+	def test_a_waiver_claims_nothing_and_needs_a_reason(self):
+		series()
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		invoice = overdue()
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		dunning = create_dunning(invoice.name)
+		dunning_levels._use_type(dunning, name)
+		dunning.without_charges = 1
+		self.assertRaises(frappe.ValidationError, dunning.insert)
+		dunning.waiver_reason = "Kulanz nach Rücksprache"
+		dunning.insert()
+		self.assertEqual(
+			(flt(dunning.dunning_fee), flt(dunning.total_interest), dunning.interest_periods), (0, 0, [])
+		)
+
+	def test_paying_the_last_level_in_full_resolves_every_earlier_dunning_and_owes_the_flat_sum_once(self):
+		series()
+		second = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		third = level("Muster-Letzte", 3, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		invoice = overdue(due=-60)
+		earlier = by_hand(invoice.name, second, posting=-30, submit=True)
+		latest = by_hand(invoice.name, third, posting=-5, submit=True)
+		self.assertEqual(flt(latest.dunning_fee), 40)
+		self.assertGreaterEqual(flt(latest.dunning_amount), flt(earlier.dunning_amount))
+		pay(invoice.name, 1000, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(frappe.db.get_value("Dunning", latest.name, "status"), "Resolved")
+		self.assertEqual(frappe.db.get_value("Dunning", earlier.name, "status"), "Resolved")
+
+	def test_an_invoice_in_another_currency_converts_the_fee_and_keeps_the_case_in_its_account_currency(self):
+		series()
+		reminder = level("Muster-Erinnerung", 1)
+		name = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		parent = frappe.db.get_value(
+			"Account", {"account_name": "Accounts Receivable", "company": data.COMPANY, "is_group": 1}
+		)
+		receivable = (
+			frappe.get_doc(
+				{
+					"doctype": "Account",
+					"account_name": "Debitoren USD",
+					"parent_account": parent,
+					"company": data.COMPANY,
+					"account_type": "Receivable",
+					"account_currency": "USD",
+				}
+			)
+			.insert()
+			.name
+		)
+		customer = data.ensure(
+			"Customer",
+			"Muster Export Inc",
+			{
+				"customer_name": "Muster Export Inc",
+				"customer_type": "Company",
+				"customer_group": data.leaf("Customer Group"),
+				"territory": data.leaf("Territory"),
+				"default_currency": "USD",
+			},
+		)
+		invoice = overdue(
+			customer=customer,
+			currency="USD",
+			conversion_rate=1.1,
+			debit_to=receivable,
+			selling_price_list=None,
+			plc_conversion_rate=1.1,
+		)
+		(case,) = [case for case in api.due_reminders(data.COMPANY) if case["sales_invoice"] == invoice.name]
+		self.assertEqual(
+			(case["currency"], case["outstanding"], case["dunning_type"]), ("USD", D("1000"), reminder)
+		)
+		dunning = by_hand(invoice.name, name)
+		self.assertEqual((dunning.currency, flt(dunning.dunning_fee, 2)), ("USD", flt(40 / 1.1, 2)))
+
+
+class CarryTest(data.SiteTestCase):
+	"""An earlier level-2 Dunning claims a flat sum of 40 and interest for 30 days; the later level claims interest
+	for 60 days only, which is less."""
+
+	def setUp(self):
+		super().setUp()
+		series()
+		self.second = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		self.invoice = overdue(due=-60)
+
+	def later(self, spread=9):
+		third = level("Muster-Letzte", 3, spread=spread, fee=0, wait=15, kind=levels.BUSINESS)
+		return by_hand(self.invoice.name, third)
+
+	def test_unpaid_charges_owed_on_the_same_footing_are_carried_forward(self):
+		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		latest = self.later()
+		self.assertEqual(
+			[row.carried_from for row in latest.interest_periods if row.carried_from], [earlier.name]
+		)
+		self.assertEqual(flt(latest.dunning_amount, 2), flt(earlier.dunning_amount, 2))
+		self.assertFalse(latest.charges_note)
+		latest.submit()
+		fourth = level("Muster-Inkasso", 4, spread=9, fee=0, wait=15, kind=levels.BUSINESS)
+		again = by_hand(self.invoice.name, fourth)
+		self.assertEqual(flt(again.dunning_amount, 2), flt(earlier.dunning_amount, 2))
+		self.assertFalse(again.charges_note)
+
+	def assert_not_carried(self, latest, earlier, reason):
+		self.assertEqual([row.carried_from for row in latest.interest_periods if row.carried_from], [])
+		self.assertLess(flt(latest.dunning_amount), flt(earlier.dunning_amount))
+		self.assertEqual(latest.charges_note, levels.NOT_CARRIED.format(earlier.name, reason))
+
+	def test_a_resolved_earlier_dunning_is_not_carried_and_named(self):
+		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		earlier.db_set("status", "Resolved")
+		self.assert_not_carried(self.later(), earlier, levels.REASON_RESOLVED)
+
+	def test_an_earlier_dunning_on_another_legal_basis_is_not_carried_and_named_also_in_the_report(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		third = level("Muster-Letzte", 3, spread=8, fee=0, wait=15, kind=levels.BUSINESS)
+		_columns, rows = report.execute({"company": data.COMPANY})
+		(row,) = [row for row in rows if row["sales_invoice"] == self.invoice.name]
+		self.assertEqual(
+			(row["dunning_type"], row["charges_note"]),
+			(third, levels.NOT_CARRIED.format(earlier.name, levels.REASON_BASIS)),
+		)
+		self.assert_not_carried(by_hand(self.invoice.name, third), earlier, levels.REASON_BASIS)
+
+	def test_the_basis_compared_is_what_the_earlier_dunning_used_not_its_type_as_changed_later(self):
+		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		self.assertEqual(
+			(earlier.interest_series, flt(earlier.applied_spread), earlier.applied_flat_sum_basis),
+			(SERIES, 9, levels.PER_INVOICE),
+		)
+		frappe.db.set_value("Dunning Type", self.second, "interest_spread", 8)
+		self.assert_not_carried(self.later(spread=8), earlier, levels.REASON_BASIS)
+
+	def test_an_earlier_dunning_with_a_credit_note_since_is_not_carried_and_named(self):
+		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		credit(self.invoice.name, 100, -10)
+		self.assert_not_carried(self.later(), earlier, levels.REASON_CREDIT)
+
+	def test_a_corrected_rate_is_not_carried_and_named(self):
+		earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		doc = frappe.get_doc("Reference Interest Rate", SERIES)
+		doc.values[0].rate = 2.5
+		doc.save()
+		self.assert_not_carried(self.later(), earlier, levels.REASON_RATE)
+
+	def test_a_waiver_lasts_a_later_level_claims_no_flat_sum_and_interest_only_from_the_day_after(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		waived = create_dunning(self.invoice.name)
+		waived.posting_date = data.days(-30)
+		dunning_levels._use_type(waived, self.second)
+		waived.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		waived.insert()
+		waived.submit()
+		third = level("Muster-Letzte", 3, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		latest = by_hand(self.invoice.name, third)
+		self.assertEqual(flt(latest.dunning_fee), 0)
+		self.assertEqual(
+			[(row.from_date, row.to_date) for row in latest.interest_periods],
+			[(data.days(-29), data.days(0))],
+		)
+
+
+def journal(invoice: str, amount: float, day: int = 0):
+	"""A payment on the invoice booked as a Journal Entry instead of a Payment Entry."""
+	doc = frappe.get_doc("Sales Invoice", invoice)
+	cost_center = frappe.db.get_value("Company", doc.company, "cost_center")
+	entry = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"voucher_type": "Journal Entry",
+			"company": doc.company,
+			"posting_date": data.days(day),
+			"accounts": [
+				{
+					"account": data.account("Geschäftskonto"),
+					"debit_in_account_currency": amount,
+					"cost_center": cost_center,
+				},
+				{
+					"account": doc.debit_to,
+					"party_type": "Customer",
+					"party": doc.customer,
+					"credit_in_account_currency": amount,
+					"reference_type": "Sales Invoice",
+					"reference_name": invoice,
+					"cost_center": cost_center,
+				},
+			],
+		}
+	).insert()
+	entry.submit()
+	return entry
+
+
+class SettleTest(data.SiteTestCase):
+	"""An earlier level-2 Dunning claims 40 and interest for 30 days, of which 20 are paid; every later Dunning claims
+	less than the earlier one's whole amount, so ERPNext's own rule (a successor claiming at least as much) never
+	resolves the earlier one. After every step the status and successor of every Dunning are checked."""
+
+	def setUp(self):
+		super().setUp()
+		series()
+		self.second = level("Muster-Mahnung", 2, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		self.invoice = overdue(due=-60)
+		self.earlier = by_hand(self.invoice.name, self.second, posting=-30, submit=True)
+		pay(self.invoice.name, 0, day=-20, dunning=self.earlier.name, charges=20)
+		self.unpaid = flt(flt(self.earlier.dunning_amount) - 20, 2)
+		self.assertEqual(self.states(self.earlier), [("Unresolved", None)])
+
+	def assert_left_open(self, latest):
+		"""The earlier Dunning stays open with its unpaid charges after the later one is paid."""
+		pay(self.invoice.name, 1000, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Unresolved", None), ("Resolved", None)])
+		earlier = frappe.get_doc("Dunning", self.earlier.name)
+		self.assertEqual(flt(earlier.get_unpaid_base_dunning_amount(ignore_successors=True), 2), self.unpaid)
+
+	def states(self, *dunnings):
+		return [
+			tuple(frappe.db.get_value("Dunning", doc.name, ["status", "superseded_by"])) for doc in dunnings
+		]
+
+	def later(self, kind=levels.BUSINESS, spread=9, fee=0, number=3, title="Muster-Letzte", **values):
+		"""By default a level on the same footing that carries the unpaid charges forward."""
+		third = level(title, number, spread=spread, fee=fee, wait=15, kind=kind, **values)
+		latest = by_hand(self.invoice.name, third, submit=True)
+		self.assertLess(flt(latest.dunning_amount), flt(self.earlier.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Unresolved", None), ("Unresolved", None)])
+		return latest
+
+	def test_paying_the_later_one_resolves_the_earlier_and_cancelling_the_payment_reopens_it(self):
+		latest = self.later()
+		self.assertEqual(flt(latest.dunning_amount, 2), self.unpaid)
+		payment = pay(self.invoice.name, 1000, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", latest.name), ("Resolved", None)])
+		payment.cancel()
+		self.assertEqual(self.states(self.earlier, latest), [("Unresolved", None), ("Unresolved", None)])
+
+	def test_a_later_level_without_flat_sum_and_with_a_lower_spread_leaves_the_earlier_open(self):
+		latest = self.later(spread=8)
+		self.assertEqual(
+			latest.charges_note, levels.NOT_CARRIED.format(self.earlier.name, levels.REASON_BASIS)
+		)
+		self.assertEqual(
+			[(row.dunning, row.reason) for row in latest.charges_not_carried],
+			[(self.earlier.name, "other_legal_basis")],
+		)
+		self.assert_left_open(latest)
+
+	def test_a_reminder_without_charges_made_by_hand_after_the_earlier_level_leaves_it_open(self):
+		self.assert_left_open(self.later(spread=None, number=1, title="Muster-Erinnerung"))
+
+	def test_a_final_level_without_charges_leaves_the_earlier_open(self):
+		self.assert_left_open(
+			self.later(
+				spread=None,
+				title="Muster-Inkasso",
+				dunning_actions=[{"action": levels.HAND_OVER, "execution": levels.BY_CONFIRMATION}],
+			)
+		)
+
+	def test_a_customer_who_became_a_consumer_pays_the_later_one(self):
+		frappe.db.set_value("Customer", data.CUSTOMER, "consumer", 1)
+		latest = self.later(kind=levels.ALL, spread=5)
+		self.assertEqual(latest.customer_kind, levels.CONSUMER)
+		pay(self.invoice.name, 1000, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", latest.name), ("Resolved", None)])
+
+	def test_a_waiver_at_the_later_level_resolves_the_earlier_one_once_the_invoice_is_paid(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		third = level("Muster-Letzte", 3, spread=9, fee=40, wait=15, kind=levels.BUSINESS)
+		waived = create_dunning(self.invoice.name)
+		dunning_levels._use_type(waived, third)
+		waived.update({"without_charges": 1, "waiver_reason": "Kulanz nach Rücksprache"})
+		waived.insert()
+		waived.submit()
+		self.assertEqual(self.states(self.earlier, waived), [("Unresolved", None), ("Unresolved", None)])
+		pay(self.invoice.name, 1000)
+		self.assertEqual(self.states(self.earlier, waived), [("Resolved", waived.name), ("Resolved", None)])
+
+	def test_charges_first_then_the_invoice_by_a_payment_without_deduction(self):
+		latest = self.later()
+		pay(self.invoice.name, 0, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Unresolved", None), ("Unresolved", None)])
+		pay(self.invoice.name, 1000)
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", latest.name), ("Resolved", None)])
+
+	def test_charges_first_then_the_invoice_by_a_journal_entry(self):
+		latest = self.later()
+		pay(self.invoice.name, 0, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Unresolved", None), ("Unresolved", None)])
+		journal(self.invoice.name, 1000)
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", latest.name), ("Resolved", None)])
+
+	def test_unreconciling_reopens_both_and_reconciling_with_the_tool_resolves_both_again(self):
+		from erpnext.accounts.party import get_party_account
+
+		latest = self.later()
+		payment = pay(self.invoice.name, 1000, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", latest.name), ("Resolved", None)])
+		unreconcile = frappe.get_doc(
+			{
+				"doctype": "Unreconcile Payment",
+				"company": data.COMPANY,
+				"voucher_type": "Payment Entry",
+				"voucher_no": payment.name,
+			}
+		)
+		unreconcile.add_references()
+		unreconcile.allocations = [
+			row for row in unreconcile.allocations if row.reference_name == self.invoice.name
+		]
+		unreconcile.save().submit()
+		self.assertEqual(self.states(self.earlier, latest), [("Unresolved", None), ("Unresolved", None)])
+		tool = frappe.get_doc(
+			{
+				"doctype": "Payment Reconciliation",
+				"company": data.COMPANY,
+				"party_type": "Customer",
+				"party": data.CUSTOMER,
+			}
+		)
+		accounts = get_party_account("Customer", data.CUSTOMER, data.COMPANY, True)
+		tool.receivable_payable_account = accounts[0]
+		tool.default_advance_account = accounts[1] if len(accounts) > 1 else None
+		tool.get_unreconciled_entries()
+		invoices = [row.as_dict() for row in tool.get("invoices") if row.invoice_number == self.invoice.name]
+		payments = [row.as_dict() for row in tool.get("payments") if row.reference_name == payment.name]
+		self.assertEqual((len(invoices), len(payments)), (1, 1))
+		tool.allocate_entries(frappe._dict({"invoices": invoices, "payments": payments}))
+		tool.reconcile()
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", latest.name), ("Resolved", None)])
+
+	def test_a_dunning_resolved_by_hand_stays_as_it_is(self):
+		self.earlier.db_set("status", "Resolved")
+		latest = level("Muster-Letzte", 3, spread=8, fee=0, wait=15, kind=levels.BUSINESS)
+		latest = by_hand(self.invoice.name, latest, submit=True)
+		latest.db_set("status", "Resolved")
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", None), ("Resolved", None)])
+		pay(self.invoice.name, 1000, dunning=latest.name, charges=flt(latest.dunning_amount))
+		self.assertEqual(self.states(self.earlier, latest), [("Resolved", None), ("Resolved", None)])
+
+
+class LedgerTest(data.SiteTestCase):
+	def setUp(self):
+		super().setUp()
+		series()
+		self.name = level("Muster-Mahnung", 2, spread=9, wait=15)
+		self.invoice = overdue(due=-60)
+
+	def test_a_credit_note_lowers_the_balance_from_the_start_of_default(self):
+		credit(self.invoice.name, 300, -10)
+		dunning = by_hand(self.invoice.name, self.name)
+		self.assertEqual(
+			[(row.from_date, row.to_date, flt(row.outstanding)) for row in dunning.interest_periods],
+			[(data.days(-59), data.days(0), 700)],
+		)
+		self.assertFalse(dunning.charges_note)
+
+	def test_a_debit_note_that_erpnext_keeps_on_its_own_leaves_the_claim_of_the_invoice_as_it_is(self):
+		"""ERPNext books the debit note as a receivable of its own, so it is a claim of its own and the invoice's balance
+		stays; a raising entry booked against the invoice would raise it from its day (test_levels)."""
+		note = credit(self.invoice.name, 200, -20, debit_note=True)
+		dunning = by_hand(self.invoice.name, self.name)
+		self.assertEqual(
+			[(row.from_date, row.to_date, flt(row.outstanding)) for row in dunning.interest_periods],
+			[(data.days(-59), data.days(0), 1000)],
+		)
+		self.assertFalse(dunning.charges_note)
+		self.assertEqual(flt(frappe.db.get_value("Sales Invoice", note.name, "outstanding_amount")), 200)
+
+
+class DateTest(data.SiteTestCase):
+	def setUp(self):
+		super().setUp()
+		self.name = level("Muster-Erinnerung", 1)
+
+	def code(self, *args, **kwargs) -> str:
+		with self.assertRaises(DunningRefused) as raised:
+			by_hand(*args, **kwargs)
+		return raised.exception.code
+
+	def test_a_dunning_dated_before_an_earlier_one_or_before_the_due_date_is_refused(self):
+		"""ERPNext refuses the second itself: a row must be overdue on the date of the Dunning."""
+		invoice = overdue(due=-40)
+		by_hand(invoice.name, self.name, posting=-10, submit=True)
+		self.assertEqual(self.code(invoice.name, self.name, posting=-20), levels.DATE_CODE)
+		self.assertRaises(frappe.ValidationError, by_hand, overdue(due=-5).name, self.name, posting=-10)
+
+	def test_a_past_date_is_refused_where_the_invoice_has_entries_after_it_and_allowed_otherwise(self):
+		invoice = overdue(due=-40)
+		pay(invoice.name, 100, day=-5)
+		self.assertEqual(self.code(invoice.name, self.name, posting=-10), levels.BOOKED_AFTER_CODE)
+		self.assertTrue(by_hand(invoice.name, self.name, posting=-5).name)
+
+	def test_a_rule_for_the_start_of_default_that_is_not_registered_is_refused(self):
+		frappe.db.set_value(
+			"Dunning Type", self.name, "interest_start", "Muster-Regel", update_modified=False
+		)
+		self.assertEqual(self.code(overdue().name, self.name), levels.UNKNOWN_RULE_CODE)
+
+
+class MakeDunningTest(data.SiteTestCase):
+	def setUp(self):
+		super().setUp()
+		self.reminder = level(
+			"Muster-Erinnerung",
+			1,
+			pay=14,
+			dunning_actions=[
+				{"action": levels.SEND_BY_EMAIL, "execution": levels.AUTOMATIC},
+				{"action": levels.SEND_BY_POST},
+			],
+			dunning_letter_text=[
+				{
+					"language": "de",
+					"is_default_language": 1,
+					"body_text": "<p>Bitte zahlen Sie bis zum {{ frappe.utils.formatdate(payment_deadline) }}.</p>",
+				}
+			],
+		)
+		self.letter = level("Muster-Mahnung", 2, wait=15)
+
+	def code(self, *args, **kwargs) -> str:
+		with self.assertRaises(DunningRefused) as raised:
+			api.make_dunning(*args, **kwargs)
+		return raised.exception.code
+
+	def test_a_second_call_for_the_same_case_returns_the_dunning_of_the_first(self):
+		invoice = overdue()
+		first = api.make_dunning(invoice.name, [], self.reminder)
+		self.assertEqual(api.make_dunning(invoice.name, [], self.reminder), first)
+
+	def test_a_draft_of_the_case_is_checked_again_and_submitted_and_a_draft_of_another_day_is_refused(self):
+		invoice = overdue()
+		draft = api.make_dunning(invoice.name, [], self.reminder)
+		self.assertEqual(frappe.db.get_value("Dunning", draft, "docstatus"), 0)
+		self.assertEqual(
+			self.code(invoice.name, [], self.reminder, posting_date=data.days(-1)), levels.DRAFT_CODE
+		)
+		self.assertEqual(
+			self.code(invoice.name, [], self.reminder, submit=True, expected_level_reached=1),
+			levels.LEVEL_CHANGED_CODE,
+		)
+		self.assertEqual(api.make_dunning(invoice.name, [], self.reminder, submit=True), draft)
+		self.assertEqual(frappe.db.get_value("Dunning", draft, "docstatus"), 1)
+
+	def test_a_stale_case_a_skipped_level_other_rows_and_a_future_date_are_refused_with_their_codes(self):
+		invoice = overdue(due=(-40, 20))
+		row = invoice.payment_schedule[0].name
+		self.assertEqual(
+			self.code(invoice.name, [row], self.reminder, expected_outstanding=1), levels.OUTSTANDING_CODE
+		)
+		self.assertEqual(
+			self.code(invoice.name, [row], self.reminder, expected_level_reached=1), levels.LEVEL_CHANGED_CODE
+		)
+		self.assertEqual(self.code(invoice.name, [row], self.letter), levels.NOT_DUE_CODE)
+		self.assertEqual(
+			self.code(invoice.name, [invoice.payment_schedule[1].name], self.reminder), levels.ROWS_CODE
+		)
+		self.assertEqual(
+			self.code(invoice.name, [row], self.reminder, posting_date=data.days(1)), levels.FUTURE_CODE
+		)
+		self.assertTrue(
+			api.make_dunning(
+				invoice.name, [row], self.reminder, expected_outstanding=500, expected_level_reached=0
+			)
+		)
+
+	def test_the_actions_the_stored_deadline_and_the_letter_that_prints_it(self):
+		dunning = api.make_dunning(overdue().name, [], self.reminder)
+		default_format = frappe.get_meta("Dunning").default_print_format or "Standard"
+		self.assertEqual(
+			api.dunning_actions(dunning),
+			[
+				{
+					"action": levels.SEND_BY_EMAIL,
+					"channel": None,
+					"print_format": default_format,
+					"execution": levels.AUTOMATIC,
+				},
+				{
+					"action": levels.SEND_BY_POST,
+					"channel": None,
+					"print_format": default_format,
+					"execution": levels.BY_CONFIRMATION,
+				},
+			],
+		)
+		self.assertEqual(api.payment_deadline(dunning), data.days(14))
+		self.assertIn(
+			frappe.utils.formatdate(data.days(14)), frappe.db.get_value("Dunning", dunning, "body_text")
+		)
+
+	def test_the_preview_says_what_the_dunning_would_claim_and_inserts_nothing(self):
+		series()
+		reminder = level(
+			"Muster-Kosten", 1, kind=levels.BUSINESS, spread=9, fee=5, start=claim.DUE_DATE.name, pay=14
+		)
+		frappe.db.set_value("Dunning Type", self.reminder, "dunning_level", 0)
+		invoice = overdue()
+		count = frappe.db.count("Dunning")
+		found = api.preview_dunning(invoice.name, [], reminder)
+		self.assertEqual(frappe.db.count("Dunning"), count)
+		self.assertEqual(
+			(found["flat_sum"], found["payment_deadline"], found["currency"]), (D(5), data.days(14), "EUR")
+		)
+		self.assertEqual(found["grand_total"], D(1000) + found["total_interest"] + D(5))
+		self.assertEqual(len(found["periods"]), 1)
+
+
+class PresetsTest(data.SiteTestCase):
+	def test_the_german_levels_need_an_income_account_and_are_loaded_once(self):
+		self.assertRaises(frappe.ValidationError, dunning_levels.load_german_presets, data.COMPANY)
+		names = dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+		self.assertEqual(dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge")), names)
+		self.assertEqual(len(names), len(germany.LEVELS))
+		first = api.dunning_level(names[1])
+		self.assertEqual(
+			(
+				first["dunning_level"],
+				first["customer_kind"],
+				first["dunning_fee"],
+				first["interest_spread"],
+				first["reference_interest_rate"],
+				first["wait_days"],
+				first["payment_days"],
+				first["interest_start"],
+			),
+			(2, levels.BUSINESS, D(40), D(9), api.GERMAN_BASE_RATE, 15, 14, THIRTY),
+		)
+		self.assertEqual(
+			frappe.get_all(
+				"Dunning Letter Text", filters={"parent": names[0]}, pluck="language", order_by="language"
+			),
+			["de", "en"],
+		)
+		actions = frappe.get_all(
+			"Dunning Type Action", filters={"parent": names[0]}, fields=["action", "execution"]
+		)
+		self.assertEqual(
+			[(row.action, row.execution) for row in actions], [(levels.SEND_BY_EMAIL, levels.AUTOMATIC)]
+		)
+
+	def test_a_charged_level_without_an_income_account_is_a_finding(self):
+		from forderungsbote import checks
+		from forderungsbote.findings import NO_INCOME_ACCOUNT
+
+		name = level("Muster-Ohne-Konto", 1, fee=5, income_account=None)
+		self.assertIn(
+			(NO_INCOME_ACCOUNT, (name,)), [(finding.code, finding.values) for finding in checks.findings()]
+		)
+
+
+class PrintLevelsTest(data.SiteTestCase):
+	def test_the_days_to_pay_of_the_print_app_stay_where_they_end_before_the_next_level_is_due(self):
+		first, second = (
+			next(level for level in germany.LEVELS if level.number == number) for number in (1, 2)
+		)
+		for days, expected in (
+			(second.wait_days - 1, second.wait_days - 1),
+			(second.wait_days, first.payment_days),
+		):
+			with self.subTest(days=days):
+				kept = {1: frappe._dict(days_to_pay=days, text="")}
+				with mock.patch.object(dunning_levels, "_print_levels", return_value=kept):
+					names = dunning_levels.load_german_presets(data.COMPANY, data.account("Zinserträge"))
+				self.assertEqual(
+					frappe.db.get_value(
+						"Dunning Type", {"name": ("in", names), "dunning_level": 1}, "payment_days"
+					),
+					expected,
+				)
+				for name in names:
+					frappe.delete_doc("Dunning Type", name, force=True)
+
+
+class ReportTest(data.SiteTestCase):
+	def test_the_report_shows_the_claims_and_makes_submitted_dunnings_on_its_date(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		reminder = level("Muster-Erinnerung", 1)
+		invoice = overdue(due=-10)
+		_columns, rows = report.execute({"company": data.COMPANY, "date": data.days(-1)})
+		(row,) = [row for row in rows if row["sales_invoice"] == invoice.name]
+		self.assertEqual(
+			(row["dunning_type"], row["payment_deadline"], row["grand_total"]),
+			(reminder, data.days(13), 1000),
+		)
+		cases = [
+			{
+				"sales_invoice": invoice.name,
+				"payment_schedules": [],
+				"dunning_type": reminder,
+				"outstanding": 1000,
+				"level_reached": 0,
+			},
+			{"sales_invoice": invoice.name, "payment_schedules": [], "dunning_type": "Muster-Unbekannt"},
+		]
+		result = dunning_levels.create_due_dunnings(data.COMPANY, cases, data.days(-1))
+		(created,) = result["created"]
+		self.assertEqual(
+			frappe.db.get_value("Dunning", created, ["docstatus", "posting_date"]), (1, data.days(-1))
+		)
+		self.assertEqual(len(result["failed"]), 1)
+		with self.assertRaises(DunningRefused):
+			dunning_levels.create_due_dunnings(data.COMPANY, cases, data.days(1))
+		self.assertEqual(report.execute({})[1], [])

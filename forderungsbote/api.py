@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import frappe
 
-from forderungsbote import direct_debit
+from forderungsbote import direct_debit, dunning_levels
 from forderungsbote import reference_rates as series_store
 from forderungsbote.presets import germany
 
@@ -93,3 +93,59 @@ def reference_rate_warnings(series: str) -> list[str]:
 	"""The warnings of the series today in the language of the user. Needs read on the series."""
 	_can_read(series)
 	return series_store.warnings(series)
+
+
+def due_reminders(
+	company: str,
+	day: date | None = None,
+	minimum: Decimal = dunning_levels.MINIMUM,
+	include_held: bool = False,
+) -> list[dict]:
+	"""The cases due for a level on the day (default today), one dict per invoice and group of rows; with include_held
+	also those held back. Needs read on Dunning; only invoices the user may read count."""
+	return dunning_levels.due_reminders(company, day, minimum, include_held)
+
+
+def make_dunning(
+	sales_invoice: str,
+	payment_schedules: list[str],
+	dunning_type: str,
+	posting_date: date | None = None,
+	submit: bool = False,
+	expected_outstanding: Decimal | None = None,
+	expected_level_reached: int | None = None,
+) -> str:
+	"""Makes the Dunning of the rows at the level due for them and returns its name, or the Dunning a first call for
+	the same case made; refusals raise forderungsbote.dunning_levels.DunningRefused with a stable code. Needs create
+	(and submit) on Dunning."""
+	return dunning_levels.make_dunning(
+		sales_invoice,
+		payment_schedules,
+		dunning_type,
+		posting_date,
+		submit,
+		expected_outstanding,
+		expected_level_reached,
+	)
+
+
+def preview_dunning(
+	sales_invoice: str, payment_schedules: list[str], dunning_type: str, posting_date: date | None = None
+) -> dict:
+	"""What the Dunning of the case would claim, without inserting anything. Needs read on the invoice."""
+	return dunning_levels.preview_dunning(sales_invoice, payment_schedules, dunning_type, posting_date)
+
+
+def dunning_actions(dunning: str) -> list[dict]:
+	"""The actions of the level of the Dunning in their order. Needs read on the Dunning."""
+	return dunning_levels.dunning_actions(dunning)
+
+
+def payment_deadline(dunning: str) -> date | None:
+	"""The deadline the Dunning stores. Needs read on the Dunning."""
+	return dunning_levels.payment_deadline(dunning)
+
+
+def dunning_level(dunning_type: str) -> dict | None:
+	"""The level fields of the Dunning Type with its name and company, or None. Needs read on the Dunning Type."""
+	return dunning_levels.dunning_level(dunning_type)
