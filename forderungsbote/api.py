@@ -130,10 +130,11 @@ def due_reminders(
 	day: date | None = None,
 	minimum: Decimal = dunning_levels.MINIMUM,
 	include_held: bool = False,
+	sales_invoice: str | None = None,
 ) -> list[dict]:
 	"""The cases due for a level on the day (default today), one dict per invoice and group of rows; with include_held
 	also those held back. Needs read on Dunning; only invoices the user may read count."""
-	return dunning_levels.due_reminders(company, day, minimum, include_held)
+	return dunning_levels.due_reminders(company, day, minimum, include_held, sales_invoice)
 
 
 def make_dunning(

@@ -218,44 +218,118 @@ def claims_of(invoice, past: list) -> list[Claim]:
 	return found
 
 
-def written_off(invoice: str) -> bool:
-	"""Whether a submitted Write Off Entry names the invoice."""
+def _written_off(names) -> set[str]:
+	"""The invoices among the names a submitted Write Off Entry names, in one query."""
+	names = list(names)
+	if not names:
+		return set()
 	account = frappe.qb.DocType("Journal Entry Account")
 	entry = frappe.qb.DocType("Journal Entry")
-	return bool(
+	return set(
 		frappe.qb.from_(account)
 		.join(entry)
 		.on(entry.name == account.parent)
-		.select(account.name)
+		.select(account.reference_name)
+		.distinct()
 		.where(account.reference_type == INVOICE)
-		.where(account.reference_name == invoice)
+		.where(account.reference_name.isin(names))
 		.where(entry.docstatus == 1)
 		.where(entry.voucher_type == "Write Off Entry")
-		.limit(1)
-		.run()
+		.run(pluck=True)
 	)
 
 
+def written_off(invoice: str) -> bool:
+	"""Whether a submitted Write Off Entry names the invoice."""
+	return invoice in _written_off([invoice])
+
+
+INVOICE_FIELDS = (
+	"name",
+	"company",
+	"customer",
+	"currency",
+	"party_account_currency",
+	"conversion_rate",
+	"outstanding_amount",
+	"is_opening",
+	"due_date",
+	"posting_date",
+	"grand_total",
+	"rounded_total",
+)
+SCHEDULE_FIELDS = ("name", "parent", "idx", "due_date", "payment_amount", "outstanding", "mode_of_payment")
+
+
+def _snapshot(names) -> dict[str, frappe._dict]:
+	"""The invoices with the rows of their payment schedules, in two queries, as far as the cases need them."""
+	names = list(names)
+	if not names:
+		return {}
+	invoice = frappe.qb.DocType(INVOICE)
+	found = {
+		row.name: frappe._dict(row, payment_schedule=[])
+		for row in frappe.qb.from_(invoice)
+		.select(*(invoice[field] for field in INVOICE_FIELDS))
+		.where(invoice.name.isin(names))
+		.run(as_dict=True)
+	}
+	schedule = frappe.qb.DocType(SCHEDULE)
+	for row in (
+		frappe.qb.from_(schedule)
+		.select(*(schedule[field] for field in SCHEDULE_FIELDS))
+		.where(schedule.parenttype == INVOICE)
+		.where(schedule.parent.isin(names))
+		.orderby(schedule.idx)
+		.run(as_dict=True)
+	):
+		found[row.parent].payment_schedule.append(row)
+	return found
+
+
+def _customers(names) -> dict[str, frappe._dict]:
+	"""Whether each customer is a consumer and disabled, in one query."""
+	names = sorted(set(names))
+	if not names:
+		return {}
+	customer = frappe.qb.DocType("Customer")
+	return {
+		row.name: row
+		for row in frappe.qb.from_(customer)
+		.select(customer.name, customer.consumer, customer.disabled)
+		.where(customer.name.isin(names))
+		.run(as_dict=True)
+	}
+
+
 def cases_of(
-	invoice, day: date, minimum: Decimal = Decimal(0), past: list | None = None
+	invoice,
+	day: date,
+	minimum: Decimal = Decimal(0),
+	past: list | None = None,
+	company_levels: list | None = None,
+	consumer: bool | None = None,
+	written: bool | None = None,
 ) -> list[levels.Case]:
-	"""The cases of a submitted invoice on the day, held ones included."""
-	company_levels = levels_of(invoice.company)
+	"""The cases of a submitted invoice on the day, held ones included; what the caller has already read for many
+	invoices at once is passed in instead of being read again."""
+	company_levels = levels_of(invoice.company) if company_levels is None else company_levels
 	past = history([invoice.name]) if past is None else past
-	kind = levels.kind_of(is_consumer(invoice.customer))
+	consumer = is_consumer(invoice.customer) if consumer is None else consumer
 	return levels.cases(
 		claims_of(invoice, past),
 		company_levels,
-		kind,
+		levels.kind_of(consumer),
 		day,
-		written_off=written_off(invoice.name),
+		written_off=written_off(invoice.name) if written is None else written,
 		minimum=minimum,
 	)
 
 
-def _candidates(company: str, day: date) -> list[str]:
+def _candidates(company: str, day: date, only: str | None = None) -> list[str]:
 	"""The submitted invoices of the company the user may read, no return, with an amount outstanding and a row of
-	their payment schedule due before the day, or opening invoices without a schedule due before the day."""
+	their payment schedule due before the day, or opening invoices without a schedule due before the day; only the
+	invoice `only` where it is given."""
 	invoice = frappe.qb.DocType(INVOICE)
 	row = frappe.qb.DocType(SCHEDULE)
 	scheduled = (
@@ -270,7 +344,6 @@ def _candidates(company: str, day: date) -> list[str]:
 		.where(invoice.is_return == 0)
 		.where(invoice.outstanding_amount > 0)
 		.where(row.due_date < day)
-		.run(pluck=True)
 	)
 	with_schedule = frappe.qb.from_(row).select(row.parent).where(row.parenttype == INVOICE)
 	opening = (
@@ -283,16 +356,20 @@ def _candidates(company: str, day: date) -> list[str]:
 		.where(invoice.outstanding_amount > 0)
 		.where(invoice.due_date < day)
 		.where(invoice.name.notin(with_schedule))
-		.run(pluck=True)
 	)
-	names = sorted(set(scheduled) | set(opening))
+	if only:
+		scheduled = scheduled.where(invoice.name == only)
+		opening = opening.where(invoice.name == only)
+	names = sorted(set(scheduled.run(pluck=True)) | set(opening.run(pluck=True)))
 	readable = (
-		set(frappe.get_list(INVOICE, filters={"name": ("in", names)}, pluck="name")) if names else set()
+		set(frappe.get_list(INVOICE, filters={"name": ("in", names)}, pluck="name", limit=0))
+		if names
+		else set()
 	)
 	return [name for name in names if name in readable]
 
 
-def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool) -> dict:
+def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool, collected: set) -> dict:
 	return {
 		"sales_invoice": invoice.name,
 		"payment_schedules": [row for row in case.rows if row],
@@ -308,29 +385,48 @@ def _case_dict(invoice, case: levels.Case, consumer: bool, disabled: bool) -> di
 		"due_since": case.due_since,
 		"last_reminder": case.last_reminder or None,
 		"last_reminder_date": case.last_reminder_date,
-		"collected_by_sepa_direct_debit": any(direct_debit.is_debited(mode) for mode in case.modes),
+		"collected_by_sepa_direct_debit": any(mode in collected for mode in case.modes),
 		"state": case.state,
 	}
 
 
 def due_reminders(
-	company: str, day: date | None = None, minimum: Decimal = MINIMUM, include_held: bool = False
+	company: str,
+	day: date | None = None,
+	minimum: Decimal = MINIMUM,
+	include_held: bool = False,
+	sales_invoice: str | None = None,
 ) -> list[dict]:
 	"""The cases due for a level on the day (default today) with at least `minimum` outstanding, per invoice and group
-	of rows; with include_held also those held back, with the state that says why."""
+	of rows; with include_held also those held back, with the state that says why; only the cases of `sales_invoice`
+	where it is given. The candidates, their schedules, customers, earlier Dunnings and write-offs are read in a few
+	queries for all of them at once, so that the number of queries does not grow with the number of invoices."""
 	frappe.has_permission(DUNNING, "read", throw=True)
 	day = getdate(day) if day else getdate()
-	if not levels_of(company):
+	company_levels = levels_of(company)
+	if not company_levels:
 		return []
-	names = _candidates(company, day)
+	names = _candidates(company, day, sales_invoice)
+	if not names:
+		return []
+	invoices = _snapshot(names)
+	customers = _customers(invoice.customer for invoice in invoices.values())
 	past = history(names)
+	written = _written_off(names)
+	collected = set(direct_debit.debited_modes())
+	minimum = Decimal(str(minimum))
 	found = []
 	for name in names:
-		invoice = frappe.get_doc(INVOICE, name)
-		customer = frappe.db.get_value("Customer", invoice.customer, ["consumer", "disabled"], as_dict=True)
-		for case in cases_of(invoice, day, Decimal(str(minimum)), past):
+		invoice = invoices[name]
+		customer = customers.get(invoice.customer) or frappe._dict()
+		mine = [item for item in past if item.sales_invoice == name]
+		for case in cases_of(
+			invoice, day, minimum, mine, company_levels, bool(customer.consumer), name in written
+		):
 			if case.state == levels.DUE or include_held:
-				found.append(_case_dict(invoice, case, bool(customer.consumer), bool(customer.disabled)))
+				found.append(
+					_case_dict(invoice, case, bool(customer.consumer), bool(customer.disabled), collected)
+				)
 	return found
 
 
