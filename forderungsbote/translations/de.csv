@@ -282,7 +282,6 @@ Currency of the Dunning,Währung der Mahnung
 Forderungsbote: {0} settings of the print app are not carried over into the dunning levels; the report Receivables Setup Check lists them.,Forderungsbote: {0} Einstellungen der Druck-App sind nicht in die Mahnstufen übernommen; der Bericht „Einrichtungsprüfung“ listet sie.
 Letter Texts with Example Values,Texte mit Beispielwerten
 Load,Laden
-Loaded for {0}: {1},Geladen für {0}: {1}
 Make the payment reminder the default Dunning Type of the company,Die Zahlungserinnerung zur Standard-Mahnart des Unternehmens machen
 Page {0} of {1} ({2} cases),Seite {0} von {1} ({2} Fälle)
 Preview Letter Texts,Texte als Vorschau
@@ -292,16 +291,31 @@ Forderungsbote needs Frappe {0} or later; this site has Frappe {1}. Update Frapp
 Language the existing texts are written in,"Sprache, in der die vorhandenen Texte geschrieben sind"
 Letter Fingerprint,Fingerabdruck des Textes
 "The words of the letter text as it was last rendered, by which a hand edit is recognised.","Die Wörter des Textes, wie er zuletzt gerendert wurde, an denen eine Änderung von Hand erkannt wird."
-Letter Text Not Renewed,Text nicht erneuert
 Next,Weiter
-Render Letter Again,Text neu rendern
 The print app kept texts or titles of its own for this company; they are taken over only into the letters in this language.,Die Druck-App führte für dieses Unternehmen eigene Texte oder Titel; sie werden nur in die Schreiben in dieser Sprache übernommen.
 {0} is not a draft; only the letter of a draft can be rendered again.,{0} ist kein Entwurf; nur der Text eines Entwurfs kann neu gerendert werden.
 "{0}: not run, run it again","{0}: nicht gelaufen, erneut ausführen"
 {0}: undone,{0}: rückgängig gemacht
 Confirmed the hand-edited letter text against the changed claim.,Den von Hand bearbeiteten Text gegen die geänderte Forderung bestätigt.
 "Forderungsbote could not read the version of {0} on this site ({1}); it needs {0} {2} or later. Install a released version, or one whose version names its numbers.","Forderungsbote konnte die Version von {0} auf dieser Site nicht lesen ({1}); es braucht {0} {2} oder neuer. Installieren Sie eine veröffentlichte Version oder eine, deren Version ihre Nummern nennt."
-Letter Checked,Text geprüft
-"The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again.","Der Text wurde von Hand bearbeitet und folgt nicht mehr dem, was diese Mahnung fordert. Ändern Sie vor dem Buchen seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Text geprüft“, oder ersetzen Sie ihn mit „Text neu rendern“."
-"What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until its words are changed, it is marked with Letter Checked, or it is rendered again.","Was diese Mahnung fordert, hat sich geändert, nachdem ihr Text von Hand bearbeitet wurde; der Text wurde behalten. Sie kann nicht gebucht werden, bis seine Wörter geändert sind, er mit „Text geprüft“ bestätigt oder neu gerendert ist."
-"What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again.","Was diese Mahnung fordert, hat sich geändert, ihr Text wurde aber von Hand bearbeitet und deshalb nicht erneuert. Ändern Sie seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Text geprüft“, oder ersetzen Sie ihn mit „Text neu rendern“."
+Already there and left unchanged: {0}.,Schon vorhanden und unverändert gelassen: {0}.
+Create Letter Again,Brief neu erzeugen
+Create and Submit,Erstellen und buchen
+Created: {0}.,Erstellt: {0}.
+Draft,Entwurf
+Draft exists: {0},Entwurf vorhanden: {0}
+Dunning Refused,Mahnung abgelehnt
+Letter Text Checked,Brieftext geprüft
+Letter Text Not Renewed,Brieftext nicht erneuert
+Letter texts set anew from the preset ({0}): {1}.,Brieftexte neu aus der Vorlage gesetzt ({0}): {1}.
+Only for the languages ticked; texts edited on the levels are replaced.,Nur für die angehakten Sprachen; an den Stufen bearbeitete Texte werden ersetzt.
+Set the texts of the existing levels anew from the preset,Texte der vorhandenen Stufen neu aus der Vorlage setzen
+Submit the {0} existing drafts,Die {0} vorhandenen Entwürfe buchen
+Superseded By,Abgelöst durch
+"The letter text lacks {0}, which its level prints; create the letter again or fill it in before submitting.","Dem Brieftext fehlt {0}, das seine Stufe druckt; erzeugen Sie den Brief neu oder ergänzen Sie es vor dem Buchen."
+"The letter text of the draft {0} was edited by hand; open it, check it and submit it there.","Der Brieftext des Entwurfs {0} wurde von Hand bearbeitet; öffnen Sie ihn, prüfen Sie ihn und buchen Sie ihn dort."
+"The letter text of the level {0} in {1} has the words of its text in {2} (or the print app's own text taken over for one language). Set the texts of the existing levels in {1} anew from the preset in Load German Levels, or correct them on the level.","Der Brieftext der Stufe {0} auf {1} hat die Wörter ihres Textes auf {2} (oder den eigenen Text der Druck-App, der für eine Sprache übernommen wurde). Setzen Sie die Texte der vorhandenen Stufen auf {1} in „Deutsche Mahnstufen laden“ neu aus der Vorlage, oder korrigieren Sie sie an der Stufe."
+"The letter text was edited by hand and no longer follows what this Dunning claims. Before submitting, change its words and save it, confirm it with Letter Text Checked, or replace it with Create Letter Again.","Der Brieftext wurde von Hand bearbeitet und folgt nicht mehr dem, was diese Mahnung fordert. Ändern Sie vor dem Buchen seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Brieftext geprüft“, oder ersetzen Sie ihn mit „Brief neu erzeugen“."
+"What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until its words are changed, it is marked with Letter Text Checked, or it is rendered again.","Was diese Mahnung fordert, hat sich geändert, nachdem ihr Brieftext von Hand bearbeitet wurde; der Text wurde behalten. Sie kann nicht gebucht werden, bis seine Wörter geändert sind, er mit „Brieftext geprüft“ bestätigt oder neu erzeugt ist."
+"What this Dunning claims changed, but its letter text was edited by hand, so it was not renewed. Change its words and save it, confirm it with Letter Text Checked, or replace it with Create Letter Again.","Was diese Mahnung fordert, hat sich geändert, ihr Brieftext wurde aber von Hand bearbeitet und deshalb nicht erneuert. Ändern Sie seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Brieftext geprüft“, oder ersetzen Sie ihn mit „Brief neu erzeugen“."
+"What this Dunning claims changed, but its letter text was edited by hand. Change its words and save it, confirm it with Letter Text Checked, or replace it with Create Letter Again.","Was diese Mahnung fordert, hat sich geändert, ihr Brieftext wurde aber von Hand bearbeitet. Ändern Sie seine Wörter und speichern Sie ihn, bestätigen Sie ihn mit „Brieftext geprüft“, oder ersetzen Sie ihn mit „Brief neu erzeugen“."

@@ -143,7 +143,7 @@ DUNNING = {
 			"no_copy": 1,
 			"print_hide": 1,
 			"depends_on": "letter_outdated",
-			"description": "What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until its words are changed, it is marked with Letter Checked, or it is rendered again.",
+			"description": "What this Dunning claims changed after its letter text was edited by hand; the text was kept. It cannot be submitted until its words are changed, it is marked with Letter Text Checked, or it is rendered again.",
 		},
 		{
 			"fieldname": "letter_fingerprint",

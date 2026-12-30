@@ -1,7 +1,50 @@
 // A Dunning of a level shows the warnings of its reference rate, why its interest cannot be computed, and the
 // Dunnings it superseded; a draft can render its letter text again (forderungsbote/dunning_levels.py).
+const render_unsaved_letter = (frm) => {
+	if (!frm.is_new() || !frm.doc.dunning_type || !frm.doc.customer) {
+		return;
+	}
+	frappe
+		.call({
+			method: "forderungsbote.dunning_levels.render_unsaved_letter",
+			args: { doc: frm.doc },
+		})
+		.then((response) => {
+			const letter = response.message || {};
+			if (letter.problem) {
+				frm.dashboard.add_comment(letter.problem, "red", true);
+				return;
+			}
+			if (!letter.body_text) {
+				return;
+			}
+			for (const field of ["body_text", "closing_text", "letter_title", "language", "payment_deadline", "letter_fingerprint"]) {
+				frm.doc[field] = letter[field];
+			}
+			frm.refresh_fields();
+		})
+		.catch(() => null);
+};
+
 frappe.ui.form.on("Dunning", {
+	onload(frm) {
+		render_unsaved_letter(frm);
+	},
+	dunning_type(frm) {
+		render_unsaved_letter(frm);
+	},
+	customer(frm) {
+		render_unsaved_letter(frm);
+	},
 	refresh(frm) {
+		if (frm.doc.docstatus === 0 && frm.doc.letter_outdated) {
+			frm.dashboard.set_headline_alert(
+				`<b>${__("Letter Text Not Renewed")}</b>: ${__(
+					"What this Dunning claims changed, but its letter text was edited by hand. Change its words and save it, confirm it with Letter Text Checked, or replace it with Create Letter Again."
+				)}`,
+				"orange",
+			);
+		}
 		if (frm.doc.interest_problem) {
 			frm.dashboard.add_comment(frm.doc.interest_problem, "red", true);
 		}
@@ -9,17 +52,17 @@ frappe.ui.form.on("Dunning", {
 			return;
 		}
 		if (frm.doc.docstatus === 0 && !frm.is_new()) {
-			frm.add_custom_button(__("Render Letter Again"), () => {
+			frm.add_custom_button(__("Create Letter Again"), () => {
 				frappe.call({
-					method: "forderungsbote.dunning_levels.render_letter_again",
+					method: "forderungsbote.dunning_levels.create_letter_again",
 					args: { dunning: frm.doc.name },
 				}).then(() => frm.reload_doc());
 			});
 		}
 		if (frm.doc.docstatus === 0 && frm.doc.letter_outdated) {
-			frm.add_custom_button(__("Letter Checked"), () => {
+			frm.add_custom_button(__("Letter Text Checked"), () => {
 				frappe.call({
-					method: "forderungsbote.dunning_levels.mark_letter_checked",
+					method: "forderungsbote.dunning_levels.mark_letter_text_checked",
 					args: { dunning: frm.doc.name },
 				}).then(() => frm.reload_doc());
 			});

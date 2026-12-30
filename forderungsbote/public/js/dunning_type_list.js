@@ -12,13 +12,9 @@ frappe.listview_settings["Dunning Type"] = Object.assign(frappe.listview_setting
 						dispatch_rules: JSON.stringify(chosen),
 						take_default: values.take_default ? 1 : 0,
 						written_in: values.written_in || null,
+						reset_languages: JSON.stringify(values.reset_languages || []),
 					},
 				});
-				const names = response.message || [];
-				frappe.msgprint(
-					__("Loaded for {0}: {1}", [values.company, names.map((name) => frappe.utils.escape_html(name)).join(", ")]),
-					__("Load German Levels"),
-				);
 				listview.refresh();
 			} catch (error) {
 				// The server has shown why; nothing is left to handle here.
@@ -33,23 +29,34 @@ frappe.listview_settings["Dunning Type"] = Object.assign(frappe.listview_setting
 						args: { company: values.company },
 					})
 				).message;
-				if (!choice.has_texts) {
+				const fields = [];
+				if (choice.has_texts) {
+					fields.push({
+						fieldname: "written_in",
+						fieldtype: "Select",
+						options: choice.languages,
+						default: choice.default,
+						reqd: 1,
+						label: __("Language the existing texts are written in"),
+						description: __(
+							"The print app kept texts or titles of its own for this company; they are taken over only into the letters in this language."
+						),
+					});
+				}
+				if (choice.has_levels) {
+					fields.push({
+						fieldname: "reset_languages",
+						fieldtype: "MultiCheck",
+						options: choice.languages.map((language) => ({ label: language.label, value: language.value })),
+						label: __("Set the texts of the existing levels anew from the preset"),
+						description: __("Only for the languages ticked; texts edited on the levels are replaced."),
+					});
+				}
+				if (!fields.length) {
 					return ask_rules(values);
 				}
 				frappe.prompt(
-					[
-						{
-							fieldname: "written_in",
-							fieldtype: "Select",
-							options: choice.languages,
-							default: choice.default,
-							reqd: 1,
-							label: __("Language the existing texts are written in"),
-							description: __(
-								"The print app kept texts or titles of its own for this company; they are taken over only into the letters in this language."
-							),
-						},
-					],
+					fields,
 					(picked) => ask_rules(Object.assign(values, picked)),
 					__("Load German Levels"),
 					__("Next"),
