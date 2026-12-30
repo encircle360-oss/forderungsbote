@@ -1826,6 +1826,39 @@ class DeskMessageTest(data.SiteTestCase):
 			savedocs(frappe.as_json(frappe.get_doc("Dunning", dunning.name).as_dict()), "Submit")
 		self.assertIn(levels.LETTER_OUTDATED, self.messages())
 
+	def test_a_caller_of_the_interface_that_handles_a_refusal_leaves_no_message(self):
+		reminder = level("Muster-Erinnerung", 1)
+		invoice = overdue(due=-40)
+		frappe.clear_messages()
+		for call in (api.make_dunning, api.preview_dunning):
+			with self.subTest(call=call.__name__):
+				with self.assertRaises(DunningRefused) as raised:
+					call(invoice.name, [], reminder, posting_date=data.days(1))
+				self.assertEqual(raised.exception.code, levels.FUTURE_CODE)
+				self.assertEqual(frappe.get_message_log(), [])
+
+	def test_a_batch_keeps_the_notes_of_earlier_cases(self):
+		reminder = level("Muster-Erinnerung", 1)
+		first, second = overdue(), overdue()
+		real = dunning_levels.make_dunning
+
+		def make(sales_invoice, *args, **kwargs):
+			if sales_invoice == second.name:
+				dunning_levels.refuse(levels.ROWS_CODE, levels.ROWS_DIFFER, "x", sales_invoice, data.days(0))
+			frappe.msgprint("Muster-Hinweis")
+			return real(sales_invoice, *args, **kwargs)
+
+		cases = [
+			{"sales_invoice": name, "payment_schedules": [], "dunning_type": reminder}
+			for name in (first.name, second.name)
+		]
+		frappe.clear_messages()
+		with mock.patch.object(dunning_levels, "make_dunning", side_effect=make):
+			dunning_levels.create_due_dunnings(data.COMPANY, cases)
+		said = " ".join(str(message) for message in frappe.get_message_log())
+		self.assertIn("Muster-Hinweis", said)
+		self.assertNotIn(levels.REFUSED_TITLE, said)
+
 	def test_the_report_and_its_batch_leave_no_message_for_a_case_they_show_as_refused(self):
 		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
 
@@ -1859,6 +1892,49 @@ class IncompleteLetterTest(data.SiteTestCase):
 			dunning.submit()
 		self.assertEqual(raised.exception.code, levels.LETTER_INCOMPLETE_CODE)
 		self.assertIn(frappe.utils.formatdate(dunning.payment_deadline), str(raised.exception))
+
+
+class EscapedValuesTest(data.SiteTestCase):
+	def test_values_with_markup_characters_and_nested_conditions_are_found_in_the_letter(self):
+		frappe.db.set_value("Customer", data.CONSUMER, "customer_name", 'Familie Muster & Beispiel <"Ä">')
+		name = level("Muster-Verbraucher", 1, kind=levels.CONSUMER)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": "<p>Guten Tag {{ customer_name | e }},</p><p>Bitte zahlen Sie bis zum&nbsp;"
+						+ germany.DEADLINE
+						+ ".{% if dunning_fee %}{% if total_interest %} Zinsen {{ total_interest }}{% endif %}{% endif %}</p>",
+					}
+				]
+			}
+		).save()
+		dunning = by_hand(overdue(due=-40, language="de", customer=data.CONSUMER).name, name)
+		self.assertEqual(dunning_levels.missing_in_letter(dunning), [])
+		dunning.submit()
+
+	def test_a_variable_the_template_sets_itself_is_not_asked_for(self):
+		name = level("Muster-Erinnerung", 1)
+		frappe.get_doc("Dunning Type", name).update(
+			{
+				"dunning_letter_text": [
+					{
+						"language": "de",
+						"is_default_language": 1,
+						"body_text": '{% set gruss = "Mit freundlichen Grüßen" %}<p>Bitte zahlen Sie bis zum '
+						+ germany.DEADLINE
+						+ ".</p><p>{{ gruss }}</p>",
+					}
+				]
+			}
+		).save()
+		dunning = by_hand(overdue(due=-40, language="de").name, name)
+		self.assertEqual(dunning_levels.missing_in_letter(dunning), [])
+
+	def test_the_refusal_says_to_write_the_value_as_the_document_shows_it(self):
+		self.assertIn("as the document shows it", levels.LETTER_INCOMPLETE)
 
 
 class UnsavedFormTest(data.SiteTestCase):
@@ -2038,6 +2114,34 @@ class DeskTest(data.SiteTestCase):
 		self.assertTrue(states[(first,)]["draft"])
 		self.assertFalse(states[(second,)].get("draft"))
 		self.assertTrue(states[(second,)].get("due"))
+
+	def test_an_older_draft_is_held_and_never_submitted_with_its_old_date(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		reminder = level("Muster-Erinnerung", 1)
+		invoice = overdue(due=-40)
+		draft = api.make_dunning(invoice.name, [], reminder, posting_date=data.days(-10))
+		_columns, rows, _page = report.execute({"company": data.COMPANY})
+		(row,) = [row for row in rows if row["sales_invoice"] == invoice.name]
+		self.assertFalse(row.get("due"))
+		self.assertIn(frappe.utils.formatdate(data.days(-10)), row["state"])
+		case = {"sales_invoice": invoice.name, "payment_schedules": [], "dunning_type": reminder}
+		result = dunning_levels.create_due_dunnings(data.COMPANY, [case], take_drafts=1)
+		self.assertEqual(
+			(result["created"], [row[1] for row in result["failed"]]), ([], [levels.DRAFT_OLD_CODE])
+		)
+		self.assertEqual(frappe.db.get_value("Dunning", draft, "docstatus"), 0)
+
+	def test_a_draft_of_the_report_date_shows_its_figures_for_the_confirmation(self):
+		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report
+
+		reminder = level("Muster-Erinnerung", 1)
+		invoice = overdue()
+		draft = api.make_dunning(invoice.name, [], reminder)
+		_columns, rows, _page = report.execute({"company": data.COMPANY})
+		(row,) = [row for row in rows if row["sales_invoice"] == invoice.name]
+		self.assertEqual(row["grand_total"], flt(frappe.db.get_value("Dunning", draft, "grand_total")))
+		self.assertEqual(row["draft_date"], data.days(0))
 
 	def test_a_draft_on_the_same_day_is_shown_and_taken_over_only_when_asked(self):
 		from forderungsbote.forderungsbote.report.due_reminders import due_reminders as report

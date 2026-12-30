@@ -15,6 +15,8 @@ def test_a_refused_submit_shows_why(page, documents):
 	page.evaluate("() => { cur_frm.savesubmit(); }")
 	page.locator(".modal.show").get_by_role("button", name="Ja").click()
 	page.locator(".modal.show").get_by_text("von Hand bearbeitet").first.wait_for()
+	page.wait_for_timeout(1000)
+	assert page.locator(".modal.show").filter(has_text="von Hand bearbeitet").count() == 1
 	assert page.evaluate("() => cur_frm.doc.docstatus") == 0
 
 
@@ -48,3 +50,32 @@ def test_the_report_shows_a_draft_of_a_case(page, documents):
 	)
 	page.get_by_text(documents["draft"]).first.wait_for()
 	page.get_by_text("Entwurf vorhanden").first.wait_for()
+
+
+def test_a_late_letter_does_not_overwrite_an_edit_without_asking(page, documents):
+	"""The server's letter is held back until the person has edited the text; then the form asks before it replaces
+	the edit."""
+	open_form(page, "sales-invoice", documents["open_invoice"])
+	page.evaluate(
+		"(source) => { frappe.model.open_mapped_doc({method: "
+		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
+		documents["open_invoice"],
+	)
+	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+	page.evaluate(
+		"""() => {
+			const call = frappe.call;
+			frappe.call = (options) => {
+				if (options && String(options.method).endsWith('render_unsaved_letter')) {
+					return new Promise((resolve) => { window.release_letter = () => call(options).then(resolve); });
+				}
+				return call(options);
+			};
+		}"""
+	)
+	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
+	page.wait_for_function("() => typeof window.release_letter === 'function'")
+	page.evaluate("() => { cur_frm.doc.body_text = '<p>Muster-Text von Hand</p>'; }")
+	page.evaluate("() => { window.release_letter(); }")
+	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
+	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")
