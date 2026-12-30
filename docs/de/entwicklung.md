@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 cf01fc92b80a833538da5af41b1590b6eff02d20ead43d156568106abdb6dbf5 -->
+<!-- translated from docs/en/development.md sha256 cd5b9f63f1c2357aa6c38a63d52f7cd2b3e8875fcd47db76f0d9fa8bc95eeae0 -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -24,7 +24,7 @@ bench --site <site> set-config allow_tests true
 bench --site <site> run-tests --app forderungsbote
 ```
 
-Die CI (`.github/workflows/app.yml`) installiert die App auf einer frischen Site, migriert zweimal, prüft, dass jeder Teil der App einmal vorhanden ist, führt die Tests der Site aus, prüft den Desk im Browser (`forderungsbote/tests/e2e`), entfernt die App und prüft die Site ohne sie, für zwei Paare: die aktuelle Versionslinie (`version-16`) und das Minimum, Frappe 16.63.0 mit ERPNext 16.64.1. ERPNext 16.64.1 nennt Frappe 16.60.0, aber sein Rechnungsformular sendet eine Anfrage mit der HTTP-Methode QUERY, die Frappe erst ab 16.63.0 annimmt, sodass ein niedrigeres Frappe sie mit „Nicht gestattet“ ablehnt. Jeden Montag prüft ein geplanter Lauf die aktuelle Versionslinie, damit eine Änderung in ERPNext oder Frappe ohne Push auffällt; ein fehlgeschlagener wöchentlicher Lauf eröffnet oder kommentiert ein Issue.
+Die CI (`.github/workflows/app.yml`) installiert die App auf einer frischen Site, migriert zweimal, prüft, dass jeder Teil der App einmal vorhanden ist, führt die Tests der Site aus, prüft den Desk im Browser (`forderungsbote/tests/e2e`), entfernt die App und prüft die Site ohne sie, für zwei Paare: die aktuelle Versionslinie (`version-16`) und das Minimum, Frappe 16.63.0 mit ERPNext 16.64.1. ERPNext 16.64.1 nennt Frappe 16.60.0, aber sein Rechnungsformular sendet eine Anfrage mit der HTTP-Methode QUERY, die Frappe erst ab 16.63.0 annimmt, sodass ein niedrigeres Frappe sie mit „Nicht gestattet“ ablehnt. Jeden Montag prüft ein geplanter Lauf die aktuelle Versionslinie, damit eine Änderung in ERPNext oder Frappe ohne Push auffällt; ein fehlgeschlagener wöchentlicher Lauf eröffnet oder kommentiert ein Issue. GitHub setzt geplante Workflows nach 60 Tagen ohne Aktivität im Repository aus; ein Push oder das erneute Aktivieren des Workflows startet sie wieder.
 
 ## Übersetzungen
 

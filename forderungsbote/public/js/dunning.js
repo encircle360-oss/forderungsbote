@@ -3,10 +3,10 @@
 const LETTER_FIELDS = ["body_text", "closing_text", "letter_title", "language", "payment_deadline", "letter_fingerprint"];
 const FILLED = "_forderungsbote_letter";
 const WRITES = "_forderungsbote_letter_writes";
-const WATCH = "_forderungsbote_letter_watch";
-const WATCH_MS = 250;
-const WATCH_ROUNDS = 80;
+const ARMED = "_forderungsbote_letter_armed";
 const OWN = "forderungsbote_letter";
+const OWN_SNAPSHOT = "forderungsbote_letter_snapshot";
+const OWN_CHECK = "forderungsbote_letter_check";
 let letter_call = 0;
 
 frappe.provide("forderungsbote.letter");
@@ -15,12 +15,15 @@ forderungsbote.letter.answered = forderungsbote.letter.answered || 0;
 // ERPNext's form fills the letter text on the event get_dunning_letter_text (after a change of type or language),
 // edited or not, and its handler is the first registered: the doctype's own script runs before those of the apps.
 // This script takes its place and asks first where the person edited the text.
-const letter_handlers = frappe.ui.form.get_event_handler_list("Dunning", "get_dunning_letter_text");
-for (let index = letter_handlers.length - 1; index >= 0; index--) {
-	if (letter_handlers[index][OWN]) {
-		letter_handlers.splice(index, 1);
+const without_own = (handlers) => {
+	for (let index = handlers.length - 1; index >= 0; index--) {
+		if (handlers[index][OWN] || handlers[index][OWN_SNAPSHOT] || handlers[index][OWN_CHECK]) {
+			handlers.splice(index, 1);
+		}
 	}
-}
+	return handlers;
+};
+const letter_handlers = without_own(frappe.ui.form.get_event_handler_list("Dunning", "get_dunning_letter_text"));
 forderungsbote.letter.erpnext_handlers_removed = letter_handlers.length ? letter_handlers.splice(0, 1).length : 0;
 if (!forderungsbote.letter.erpnext_handlers_removed) {
 	console.warn(
@@ -112,39 +115,62 @@ const fill_letter = (frm, changed, as_erpnext) => {
 		.catch(() => null);
 };
 
-// A change of type or language is where ERPNext refills the letter, whatever its handler is called: an edited text
-// that something other than this script replaces in the seconds after is put back and asked about. ERPNext cannot
-// rename these events without renaming its fields.
-const guard_letter = (frm) => {
+// Where ERPNext's handler was not found, ERPNext still refills the letter after a change of type or language from
+// whatever handler it has: the text is taken before ERPNext's handlers of the field run, compared once after the server
+// answers and once more before saving, and put back and asked about where it was replaced without this script. Each
+// comparison belongs to the document it was taken for; the person's own typing ends it.
+const armed_for = (frm) => {
+	const armed = frm[ARMED];
+	return armed && armed.doc === frm.doc && armed.name === frm.doc.name ? armed : null;
+};
+
+const take_letter = (frm) => {
+	frm[ARMED] = null;
 	const before = text_of(frm);
-	if (frm.doc.docstatus !== 0 || !before.join("").trim() || (frm[FILLED] && same_text(before, frm[FILLED]))) {
+	if (
+		forderungsbote.letter.erpnext_handlers_removed ||
+		frm.doc.docstatus !== 0 ||
+		!before.join("").trim() ||
+		(frm[FILLED] && same_text(before, frm[FILLED]))
+	) {
 		return;
 	}
-	const writes = frm[WRITES] || 0;
-	const watch = (frm[WATCH] || 0) + 1;
-	frm[WATCH] = watch;
-	let rounds = 0;
-	const look = () => {
-		if (frm[WATCH] !== watch || (frm[WRITES] || 0) !== writes || rounds++ > WATCH_ROUNDS) {
-			return;
-		}
-		const now = text_of(frm);
-		if (same_text(now, before)) {
-			setTimeout(look, WATCH_MS);
-			return;
-		}
-		write_letter(frm, () => {
-			[frm.doc.body_text, frm.doc.closing_text] = before;
-		});
-		frm[FILLED] = null;
-		replace_unless_kept(frm, true, () =>
-			write_letter(frm, () => {
-				[frm.doc.body_text, frm.doc.closing_text] = now;
-			})
-		);
-	};
-	setTimeout(look, WATCH_MS);
+	frm[ARMED] = { doc: frm.doc, name: frm.doc.name, before, writes: frm[WRITES] || 0 };
 };
+
+const replaced_without_us = (frm) => {
+	const armed = armed_for(frm);
+	if (!armed || (frm[WRITES] || 0) !== armed.writes || same_text(text_of(frm), armed.before)) {
+		return false;
+	}
+	frm[ARMED] = null;
+	const replaced = text_of(frm);
+	write_letter(frm, () => {
+		[frm.doc.body_text, frm.doc.closing_text] = armed.before;
+	});
+	frm[FILLED] = null;
+	replace_unless_kept(frm, true, () =>
+		write_letter(frm, () => {
+			[frm.doc.body_text, frm.doc.closing_text] = replaced;
+		})
+	);
+	return true;
+};
+
+const snapshot_handler = (frm) => take_letter(frm);
+snapshot_handler[OWN_SNAPSHOT] = true;
+const check_handler = (frm) => {
+	const armed = armed_for(frm);
+	if (armed) {
+		frappe.after_ajax(() => replaced_without_us(frm));
+	}
+};
+check_handler[OWN_CHECK] = true;
+for (const field of ["dunning_type", "language"]) {
+	const handlers = without_own(frappe.ui.form.get_event_handler_list("Dunning", field));
+	handlers.unshift(snapshot_handler);
+	handlers.push(check_handler);
+}
 
 const own_letter_handler = (frm) => {
 	if (forderungsbote.letter.erpnext_handlers_removed) {
@@ -161,11 +187,19 @@ frappe.ui.form.on("Dunning", {
 			fill_letter(frm, false, false);
 		}
 	},
-	dunning_type(frm) {
-		guard_letter(frm);
+	body_text(frm) {
+		frm[ARMED] = null;
 	},
-	language(frm) {
-		guard_letter(frm);
+	closing_text(frm) {
+		frm[ARMED] = null;
+	},
+	validate(frm) {
+		if (replaced_without_us(frm)) {
+			frappe.validated = false;
+		}
+	},
+	after_save(frm) {
+		frm[ARMED] = null;
 	},
 	customer(frm) {
 		if (frm.is_new()) {
