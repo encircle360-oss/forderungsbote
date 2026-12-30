@@ -79,3 +79,43 @@ def test_a_late_letter_does_not_overwrite_an_edit_without_asking(page, documents
 	page.evaluate("() => { window.release_letter(); }")
 	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
 	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")
+
+
+def new_dunning_with_letter(page, documents) -> None:
+	open_form(page, "sales-invoice", documents["open_invoice"])
+	page.evaluate(
+		"(source) => { frappe.model.open_mapped_doc({method: "
+		"'erpnext.accounts.doctype.sales_invoice.sales_invoice.create_dunning', source_name: source}); }",
+		documents["open_invoice"],
+	)
+	page.wait_for_function("() => window.cur_frm && cur_frm.doctype === 'Dunning' && cur_frm.is_new()")
+	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
+	page.wait_for_function(
+		"() => cur_frm.doc.payment_deadline && (cur_frm.doc.body_text || '').includes("
+		"frappe.datetime.str_to_user(cur_frm.doc.payment_deadline))"
+	)
+
+
+def edit_and_choose_the_type_again(page, documents) -> None:
+	page.evaluate("() => { cur_frm.doc.body_text = '<p>Muster-Text von Hand</p>'; }")
+	page.evaluate("() => cur_frm.set_value('dunning_type', '')")
+	page.evaluate("(type) => { cur_frm.set_value('dunning_type', type); }", documents["reminder"])
+	page.locator(".modal.show").get_by_text("ersetzen").first.wait_for()
+
+
+def test_an_edit_made_before_the_type_changes_is_kept_when_the_person_says_so(page, documents):
+	new_dunning_with_letter(page, documents)
+	edit_and_choose_the_type_again(page, documents)
+	page.locator(".modal.show").get_by_role("button", name="Nein").click()
+	page.wait_for_timeout(1000)
+	assert "Muster-Text von Hand" in page.evaluate("() => cur_frm.doc.body_text")
+
+
+def test_an_edit_made_before_the_type_changes_is_replaced_when_the_person_says_so(page, documents):
+	new_dunning_with_letter(page, documents)
+	edit_and_choose_the_type_again(page, documents)
+	page.locator(".modal.show").get_by_role("button", name="Ja").click()
+	page.wait_for_function("() => !(cur_frm.doc.body_text || '').includes('Muster-Text von Hand')")
+	assert page.evaluate(
+		"() => cur_frm.doc.body_text.includes(frappe.datetime.str_to_user(cur_frm.doc.payment_deadline))"
+	)
