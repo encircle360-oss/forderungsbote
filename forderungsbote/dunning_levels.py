@@ -1185,13 +1185,14 @@ def _keep_first_edit(doc, expected: str) -> None:
 def render_unsaved_letter(doc: str | dict) -> dict:
 	"""The letter of an unsaved Dunning of a level as the server computes it, for the form: body, closing, printed
 	title, deadline, language and the fingerprint of the words, so that a person edits the real text with its deadline
-	and figures. Writes nothing; empty for a type without a level, and the refusal's sentence where the case is
-	refused."""
+	and figures, whatever the form's text is now (the form asks before it replaces an edit). Writes nothing; empty for a
+	type without a level, and the refusal's sentence where the case is refused."""
 	values = json.loads(doc) if isinstance(doc, str) else dict(doc)
 	frappe.has_permission(DUNNING, "create", throw=True)
 	dunning = frappe.get_doc(values)
 	if not level_of(dunning.get("dunning_type")) or not dunning.get("customer"):
 		return {}
+	dunning.update({"body_text": None, "closing_text": None, "letter_fingerprint": None})
 	try:
 		with quietly():
 			dunning.run_method("validate")
