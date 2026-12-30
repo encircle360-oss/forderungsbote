@@ -38,7 +38,7 @@ Forderungsbote runs what happens to a sales invoice once it is issued and not ye
 
 ## Requirements
 
-- Frappe 16.60.0 and ERPNext 16.64.1 or later (the first release with the fields and functions the charges of a Dunning read); install and migrate refuse an older Frappe or ERPNext, and a version that names no number (a development checkout without a version), with a sentence that says so. Frappe 16.60.0 is what ERPNext 16.64.1 itself requires. Only the current major version is supported.
+- Frappe 16.63.0 and ERPNext 16.64.1 or later (the first release with the fields and functions the charges of a Dunning read); install and migrate refuse an older Frappe or ERPNext, and a version that names no number (a development checkout without a version), with a sentence that says so. Frappe 16.63.0 is the first that accepts the HTTP method QUERY, which the invoice form of ERPNext 16.64.1 uses; ERPNext 16.64.1 itself declares Frappe 16.60.0, which is too low for its invoice form. Only the current major version is supported.
 - Python 3.14.
 
 ## Installation

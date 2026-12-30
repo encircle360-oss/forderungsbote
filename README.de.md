@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 b96e496164d82c8f9ba5adf5c3191f50569d12d93c22ba8a1d34e8e21a58113c -->
+<!-- translated from README.md sha256 b5b482fff4f1288201363998fab49e703f16bf5ba25519ec2847e0aa9e068503 -->
 <div align="center">
 
 <img src="forderungsbote/public/images/forderungsbote-logo.svg" alt="Das Zeichen von Forderungsbote: eine Rechnung mit einer Uhr daneben" width="80">
@@ -39,7 +39,7 @@ Forderungsbote führt, was mit einer Ausgangsrechnung geschieht, wenn sie gestel
 
 ## Voraussetzungen
 
-- Frappe 16.60.0 und ERPNext 16.64.1 oder neuer (die erste Version mit den Feldern und Funktionen, die die Kosten einer Mahnung lesen); Installation und Migration lehnen ein älteres Frappe oder ERPNext ab und eine Version, die keine Nummer nennt (ein Entwicklungsstand ohne Version), mit einem Satz, der es sagt. Frappe 16.60.0 verlangt ERPNext 16.64.1 selbst. Unterstützt wird nur die jeweils aktuelle Hauptversion.
+- Frappe 16.63.0 und ERPNext 16.64.1 oder neuer (die erste Version mit den Feldern und Funktionen, die die Kosten einer Mahnung lesen); Installation und Migration lehnen ein älteres Frappe oder ERPNext ab und eine Version, die keine Nummer nennt (ein Entwicklungsstand ohne Version), mit einem Satz, der es sagt. Frappe 16.63.0 ist das erste, das die HTTP-Methode QUERY annimmt, die das Rechnungsformular von ERPNext 16.64.1 verwendet; ERPNext 16.64.1 selbst nennt Frappe 16.60.0, was für sein Rechnungsformular zu niedrig ist. Unterstützt wird nur die jeweils aktuelle Hauptversion.
 - Python 3.14.
 
 ## Installation

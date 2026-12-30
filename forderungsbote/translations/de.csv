@@ -287,7 +287,6 @@ Page {0} of {1} ({2} cases),Seite {0} von {1} ({2} Fälle)
 Preview Letter Texts,Texte als Vorschau
 Supersedes {0},Löst ab: {0}
 "The default Dunning Type of {0} is {1}, which has no level, so a Dunning made from an invoice starts without one. Load German Levels offers to make the payment reminder the default; or untick Default on {1}.","Die Standard-Mahnart von {0} ist {1}, die keine Stufe hat; eine aus einer Rechnung erstellte Mahnung beginnt deshalb ohne Stufe. „Deutsche Mahnstufen laden“ bietet an, die Zahlungserinnerung zur Standard-Mahnart zu machen; oder entfernen Sie bei {1} den Haken „Standard“."
-Forderungsbote needs Frappe {0} or later; this site has Frappe {1}. Update Frappe first.,Forderungsbote braucht Frappe {0} oder neuer; diese Site hat Frappe {1}. Aktualisieren Sie zuerst Frappe.
 Language the existing texts are written in,"Sprache, in der die vorhandenen Texte geschrieben sind"
 Letter Fingerprint,Fingerabdruck des Textes
 "The words of the letter text as it was last rendered, by which a hand edit is recognised.","Die Wörter des Textes, wie er zuletzt gerendert wurde, an denen eine Änderung von Hand erkannt wird."
@@ -323,3 +322,4 @@ Only for the languages ticked; texts edited on the levels and texts taken over f
 The total includes the drafts ({0}); without the tick they are not submitted.,Die Summe enthält die Entwürfe ({0}); ohne Haken werden sie nicht gebucht.
 The letter text was edited by hand for the previous Dunning Type or customer and may no longer fit. Replace it with the newly created letter?,Der Brieftext wurde für die vorherige Mahnart oder den vorherigen Kunden von Hand bearbeitet und passt womöglich nicht mehr. Durch den neu erstellten Brief ersetzen?
 The letter text was edited by hand. Replace the edit with the newly created letter?,Der Brieftext wurde von Hand bearbeitet. Die Bearbeitung durch den neu erstellten Brief ersetzen?
+"Forderungsbote needs Frappe {0} or later, the first that accepts the requests (HTTP method QUERY) of ERPNext's invoice form; this site has Frappe {1}. Update Frappe first.","Forderungsbote braucht Frappe {0} oder neuer, das erste, das die Anfragen (HTTP-Methode QUERY) des Rechnungsformulars von ERPNext annimmt; diese Site hat Frappe {1}. Aktualisieren Sie zuerst Frappe."

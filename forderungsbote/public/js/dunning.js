@@ -2,7 +2,11 @@
 // Dunnings it superseded; a draft can render its letter text again (forderungsbote/dunning_levels.py).
 const LETTER_FIELDS = ["body_text", "closing_text", "letter_title", "language", "payment_deadline", "letter_fingerprint"];
 const FILLED = "_forderungsbote_letter";
+const WRITES = "_forderungsbote_letter_writes";
+const ARMED = "_forderungsbote_letter_armed";
 const OWN = "forderungsbote_letter";
+const OWN_SNAPSHOT = "forderungsbote_letter_snapshot";
+const OWN_CHECK = "forderungsbote_letter_check";
 let letter_call = 0;
 
 frappe.provide("forderungsbote.letter");
@@ -11,15 +15,20 @@ forderungsbote.letter.answered = forderungsbote.letter.answered || 0;
 // ERPNext's form fills the letter text on the event get_dunning_letter_text (after a change of type or language),
 // edited or not, and its handler is the first registered: the doctype's own script runs before those of the apps.
 // This script takes its place and asks first where the person edited the text.
-const letter_handlers = frappe.ui.form.get_event_handler_list("Dunning", "get_dunning_letter_text");
-for (let index = letter_handlers.length - 1; index >= 0; index--) {
-	if (letter_handlers[index][OWN]) {
-		letter_handlers.splice(index, 1);
+const without_own = (handlers) => {
+	for (let index = handlers.length - 1; index >= 0; index--) {
+		if (handlers[index][OWN] || handlers[index][OWN_SNAPSHOT] || handlers[index][OWN_CHECK]) {
+			handlers.splice(index, 1);
+		}
 	}
-}
+	return handlers;
+};
+const letter_handlers = without_own(frappe.ui.form.get_event_handler_list("Dunning", "get_dunning_letter_text"));
 forderungsbote.letter.erpnext_handlers_removed = letter_handlers.length ? letter_handlers.splice(0, 1).length : 0;
 if (!forderungsbote.letter.erpnext_handlers_removed) {
-	console.warn("Forderungsbote: ERPNext's handler of get_dunning_letter_text was not found; edits are guarded after it.");
+	console.warn(
+		"Forderungsbote: ERPNext's handler of get_dunning_letter_text was not found; edits are guarded on the fields."
+	);
 }
 
 const text_of = (frm) => [frm.doc.body_text || "", frm.doc.closing_text || ""];
@@ -27,6 +36,13 @@ const same_text = (one, other) => one[0] === other[0] && one[1] === other[1];
 
 const remember_letter = (frm) => {
 	frm[FILLED] = text_of(frm);
+};
+
+const write_letter = (frm, write) => {
+	frm[WRITES] = (frm[WRITES] || 0) + 1;
+	write();
+	frm.refresh_fields();
+	remember_letter(frm);
 };
 
 // A text counts as filled in by the app only where it is known to be so; any other text is asked about.
@@ -55,8 +71,7 @@ const fill_as_erpnext = (frm, changed) => {
 	replace_unless_kept(frm, changed, () =>
 		frm.call("get_dunning_letter_text").then((response) => {
 			if (!response.exc) {
-				frm.refresh_fields();
-				remember_letter(frm);
+				write_letter(frm, () => null);
 			}
 		})
 	);
@@ -89,40 +104,77 @@ const fill_letter = (frm, changed, as_erpnext) => {
 				otherwise();
 				return;
 			}
-			replace_unless_kept(frm, changed, () => {
-				for (const field of LETTER_FIELDS) {
-					frm.doc[field] = letter[field];
-				}
-				frm.refresh_fields();
-				remember_letter(frm);
-			});
+			replace_unless_kept(frm, changed, () =>
+				write_letter(frm, () => {
+					for (const field of LETTER_FIELDS) {
+						frm.doc[field] = letter[field];
+					}
+				})
+			);
 		})
 		.catch(() => null);
 };
 
-// Where ERPNext's handler could not be taken out, it fills the text first; an edit it replaced is put back and asked
-// about.
-const guard_after_erpnext = (frm) => {
+// Where ERPNext's handler was not found, ERPNext still refills the letter after a change of type or language from
+// whatever handler it has: the text is taken before ERPNext's handlers of the field run, compared once after the server
+// answers and once more before saving, and put back and asked about where it was replaced without this script. Each
+// comparison belongs to the document it was taken for; the person's own typing ends it.
+const armed_for = (frm) => {
+	const armed = frm[ARMED];
+	return armed && armed.doc === frm.doc && armed.name === frm.doc.name ? armed : null;
+};
+
+const take_letter = (frm) => {
+	frm[ARMED] = null;
 	const before = text_of(frm);
-	const edited = !frm[FILLED] || !same_text(before, frm[FILLED]);
-	frappe.after_ajax(() =>
-		setTimeout(() => {
-			if (!same_text(text_of(frm), before) && edited && before.join("").trim()) {
-				[frm.doc.body_text, frm.doc.closing_text] = before;
-				frm.refresh_fields();
-			} else {
-				remember_letter(frm);
-			}
-			fill_letter(frm, true, true);
+	if (
+		forderungsbote.letter.erpnext_handlers_removed ||
+		frm.doc.docstatus !== 0 ||
+		!before.join("").trim() ||
+		(frm[FILLED] && same_text(before, frm[FILLED]))
+	) {
+		return;
+	}
+	frm[ARMED] = { doc: frm.doc, name: frm.doc.name, before, writes: frm[WRITES] || 0 };
+};
+
+const replaced_without_us = (frm) => {
+	const armed = armed_for(frm);
+	if (!armed || (frm[WRITES] || 0) !== armed.writes || same_text(text_of(frm), armed.before)) {
+		return false;
+	}
+	frm[ARMED] = null;
+	const replaced = text_of(frm);
+	write_letter(frm, () => {
+		[frm.doc.body_text, frm.doc.closing_text] = armed.before;
+	});
+	frm[FILLED] = null;
+	replace_unless_kept(frm, true, () =>
+		write_letter(frm, () => {
+			[frm.doc.body_text, frm.doc.closing_text] = replaced;
 		})
 	);
+	return true;
 };
+
+const snapshot_handler = (frm) => take_letter(frm);
+snapshot_handler[OWN_SNAPSHOT] = true;
+const check_handler = (frm) => {
+	const armed = armed_for(frm);
+	if (armed) {
+		frappe.after_ajax(() => replaced_without_us(frm));
+	}
+};
+check_handler[OWN_CHECK] = true;
+for (const field of ["dunning_type", "language"]) {
+	const handlers = without_own(frappe.ui.form.get_event_handler_list("Dunning", field));
+	handlers.unshift(snapshot_handler);
+	handlers.push(check_handler);
+}
 
 const own_letter_handler = (frm) => {
 	if (forderungsbote.letter.erpnext_handlers_removed) {
 		fill_letter(frm, true, true);
-	} else {
-		guard_after_erpnext(frm);
 	}
 };
 own_letter_handler[OWN] = true;
@@ -134,6 +186,20 @@ frappe.ui.form.on("Dunning", {
 			remember_letter(frm);
 			fill_letter(frm, false, false);
 		}
+	},
+	body_text(frm) {
+		frm[ARMED] = null;
+	},
+	closing_text(frm) {
+		frm[ARMED] = null;
+	},
+	validate(frm) {
+		if (replaced_without_us(frm)) {
+			frappe.validated = false;
+		}
+	},
+	after_save(frm) {
+		frm[ARMED] = null;
 	},
 	customer(frm) {
 		if (frm.is_new()) {

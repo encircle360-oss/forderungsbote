@@ -2,18 +2,21 @@ name: App
 
 # The tests without a bench with their coverage gate, the Frappe semgrep rules, and the tests in a real Frappe 16 and
 # ERPNext 16 site: install on a fresh site, migrate twice, run the Frappe tests, remove the app and check the site
-# without it.
+# without it. A weekly run checks the current release line, so that a change in ERPNext or Frappe is noticed without a
+# push; a failed weekly run opens or updates an issue.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '41 4 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: app-${{ github.event.number || github.ref }}
+  group: app-${{ github.event_name }}-${{ github.event.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -79,15 +82,15 @@ jobs:
     name: Frappe site (Frappe ${{ matrix.frappe }}, ERPNext ${{ matrix.erpnext }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # The current release line and the oldest ERPNext the app declares (pyproject.toml), which the tests prove.
+    # The current release line and the oldest Frappe and ERPNext the app declares (pyproject.toml), which the tests
+    # prove; the weekly run checks the current release line only.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - frappe: version-16
-            erpnext: version-16
-          - frappe: v16.60.0
-            erpnext: v16.64.1
+        include: >-
+          ${{ fromJSON(github.event_name == 'schedule'
+          && '[{"frappe": "version-16", "erpnext": "version-16"}]'
+          || '[{"frappe": "version-16", "erpnext": "version-16"}, {"frappe": "v16.63.0", "erpnext": "v16.64.1"}]') }}
 
     services:
       redis-cache:
@@ -230,3 +233,26 @@ jobs:
           bench --site test_site uninstall-app forderungsbote --yes --no-backup
           (cd sites && ../env/bin/python -m forderungsbote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate
+
+  report:
+    name: Report a failed weekly run
+    needs: frappe
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open or comment on the issue of the failed run
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Weekly check against the current ERPNext failed"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          body="The weekly run of the site and browser tests against Frappe and ERPNext version-16 failed: $RUN"
+          if [[ -n $number ]]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
